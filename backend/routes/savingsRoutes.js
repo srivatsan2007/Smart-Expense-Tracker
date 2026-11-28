@@ -1,11 +1,21 @@
 const express = require('express');
 const router = express.Router();
-const { getSavingsGoals, createSavingsGoal, updateSavingsGoal, deleteSavingsGoal } = require('../controllers/savingsController');
+const {
+  getSavingsGoals,
+  createSavingsGoal,
+  updateSavingsGoal,
+  deleteSavingsGoal,
+  addContribution,
+  getPassbook,
+} = require('../controllers/savingsController');
 const { protect } = require('../middleware/authMiddleware');
 
 router.route('/')
   .get(protect, getSavingsGoals)
   .post(protect, createSavingsGoal);
+
+router.post('/:id/contributions', protect, addContribution);
+router.get('/:id/passbook', protect, getPassbook);
 
 router.route('/:id')
   .put(protect, updateSavingsGoal)

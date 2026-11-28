@@ -1,12 +1,14 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatCard from '../components/StatCard.jsx';
 import Modal from '../components/Modal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
+import AnimatedPassbook from '../components/AnimatedPassbook.jsx';
 import { notify } from '../components/Toast.jsx';
 import { formatINR, formatDate } from '../utils/formatters.js';
-import { getAuthHeaders } from '../hooks/useAuth.js';
+import { downloadPassbookPdf } from '../utils/passbookPdf.js';
+import { getAuthHeaders, getFreshAuthHeaders } from '../hooks/useAuth.js';
 import {
   Target,
   Plus,
@@ -27,7 +29,8 @@ import {
   Heart,
   Briefcase,
   Shield,
-  Coins
+  Coins,
+  BookOpen
 } from '../components/Icons.jsx';
 
 const emptyForm = () => ({
@@ -35,6 +38,7 @@ const emptyForm = () => ({
   targetAmount: '',
   currentAmount: '0',
   targetDate: '',
+  monthlyContribution: '',
   description: ''
 });
 
@@ -116,6 +120,73 @@ export default function SavingsGoals() {
   const [deleteId, setDeleteId] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Animated Passbook state (all details fetched from backend)
+  const [passbookGoal, setPassbookGoal] = useState(null);
+  const [passbookData, setPassbookData] = useState(null);
+  const [passbookLoading, setPassbookLoading] = useState(false);
+  const [passbookError, setPassbookError] = useState('');
+
+  const loadPassbook = useCallback(async (goal) => {
+    if (!goal?._id) return;
+    setPassbookLoading(true);
+    setPassbookError('');
+    try {
+      const headers = await getFreshAuthHeaders();
+      const res = await fetch(`/api/savings/${goal._id}/passbook`, { headers });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Could not load the passbook.');
+      }
+      const data = await res.json();
+      setPassbookData(data);
+    } catch (err) {
+      console.error('Passbook load failed:', err);
+      setPassbookError(err.message || 'Could not load the passbook.');
+    } finally {
+      setPassbookLoading(false);
+    }
+  }, []);
+
+  const openPassbook = (goal) => {
+    setPassbookGoal(goal);
+    setPassbookData(null);
+    loadPassbook(goal);
+  };
+
+  const closePassbook = () => {
+    setPassbookGoal(null);
+    setPassbookData(null);
+    setPassbookError('');
+  };
+
+  const handleDownloadPassbookPdf = async () => {
+    if (!passbookData?.goal) return;
+    const g = passbookData.goal;
+    const entries = (passbookData.entries || []).map((e) => ({
+      date: e.date ? new Date(e.date) : null,
+      note: e.note,
+      amount: e.amount,
+      balanceAfter: e.balanceAfter,
+    }));
+    const last = entries[entries.length - 1];
+    const balance = last ? Number(last.balanceAfter) : Number(g.currentAmount) || 0;
+    await downloadPassbookPdf({
+      goal: {
+        name: g.name,
+        purpose: g.description,
+        targetAmount: Number(g.targetAmount) || 0,
+        targetDate: g.targetDate ? new Date(g.targetDate) : null,
+        monthlyContribution: Number(g.monthlyContribution) || 0,
+        savedAmount: balance,
+      },
+      userName: passbookData.holderName || '-',
+      entries,
+      opened: passbookData.openedOn ? new Date(passbookData.openedOn) : null,
+      accountNo: passbookData.accountNumber || '-',
+      logoUrl: '/images/rupeerise-logo.png',
+    });
+  };
+
   const fetchGoals = async () => {
     try {
       setLoading(true);
@@ -184,6 +255,7 @@ export default function SavingsGoals() {
       targetAmount: goal.targetAmount ? String(goal.targetAmount) : '',
       currentAmount: goal.currentAmount !== undefined ? String(goal.currentAmount) : '0',
       targetDate: dateStr,
+      monthlyContribution: goal.monthlyContribution ? String(goal.monthlyContribution) : '',
       description: goal.description || ''
     });
     setFormError('');
@@ -219,11 +291,13 @@ export default function SavingsGoals() {
 
     setSubmitting(true);
     try {
+      const monthlyNum = form.monthlyContribution ? parseFloat(form.monthlyContribution) : 0;
       const payload = {
         name: trimmedName,
         targetAmount: targetNum,
         currentAmount: currentNum,
         targetDate: form.targetDate ? form.targetDate : null,
+        monthlyContribution: !isNaN(monthlyNum) && monthlyNum > 0 ? monthlyNum : 0,
         description: form.description ? form.description.trim() : ''
       };
 
@@ -272,15 +346,13 @@ export default function SavingsGoals() {
       return;
     }
 
-    const curVal = Number(contributionGoal.currentAmount) || 0;
-    const newTotal = curVal + addVal;
-
     setContribSubmitting(true);
     try {
-      const res = await fetch(`/api/savings/${contributionGoal._id}`, {
-        method: 'PUT',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ currentAmount: newTotal })
+      const headers = await getFreshAuthHeaders();
+      const res = await fetch(`/api/savings/${contributionGoal._id}/contributions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ amount: addVal })
       });
 
       if (res.ok) {
@@ -755,12 +827,14 @@ export default function SavingsGoals() {
                     )}
                   </div>
 
-                  {/* Card Bottom: Add Contribution Action */}
+                  {/* Card Bottom: Add Contribution & Passbook Actions */}
                   <div
                     style={{
                       paddingTop: 12,
                       borderTop: '1px solid var(--border-color)',
-                      marginTop: 6
+                      marginTop: 6,
+                      display: 'flex',
+                      gap: 8
                     }}
                   >
                     <button
@@ -768,7 +842,7 @@ export default function SavingsGoals() {
                       className="btn btn-secondary"
                       onClick={() => openContributionModal(goal)}
                       style={{
-                        width: '100%',
+                        flex: 1,
                         justifyContent: 'center',
                         gap: 8,
                         fontSize: '0.88rem',
@@ -779,6 +853,23 @@ export default function SavingsGoals() {
                     >
                       <Plus size={16} />
                       <span>Add Contribution</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => openPassbook(goal)}
+                      title="Open Animated Passbook"
+                      style={{
+                        justifyContent: 'center',
+                        gap: 6,
+                        fontSize: '0.88rem',
+                        padding: '9px 14px',
+                        background: 'var(--bg-main)',
+                        fontWeight: 600
+                      }}
+                    >
+                      <BookOpen size={16} />
+                      <span>Passbook</span>
                     </button>
                   </div>
                 </div>
@@ -864,14 +955,29 @@ export default function SavingsGoals() {
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Target Completion Date (Optional)</label>
-            <input
-              type="date"
-              className="form-control"
-              value={form.targetDate}
-              onChange={handleFormChange('targetDate')}
-            />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-group">
+              <label className="form-label">Target Completion Date (Optional)</label>
+              <input
+                type="date"
+                className="form-control"
+                value={form.targetDate}
+                onChange={handleFormChange('targetDate')}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Monthly Contribution (₹)</label>
+              <input
+                type="number"
+                className="form-control"
+                placeholder="e.g. 1000"
+                min="0"
+                step="0.01"
+                value={form.monthlyContribution}
+                onChange={handleFormChange('monthlyContribution')}
+              />
+            </div>
           </div>
 
           <div className="form-group">
@@ -1089,6 +1195,27 @@ export default function SavingsGoals() {
           </div>
         </div>
       </Modal>
+
+      {/* Animated Passbook Modal */}
+      {passbookGoal && (
+        <AnimatedPassbook
+          holderName={passbookData?.holderName}
+          accountNumber={passbookData?.accountNumber}
+          openedOn={passbookData?.openedOn}
+          goalName={passbookData?.goal?.name || passbookGoal.name}
+          purpose={passbookData?.goal?.description}
+          targetAmount={passbookData?.goal?.targetAmount}
+          targetDate={passbookData?.goal?.targetDate}
+          monthlyContribution={passbookData?.goal?.monthlyContribution}
+          entries={passbookData?.entries || []}
+          logoUrl="/images/rupeerise-logo.png"
+          loading={passbookLoading}
+          error={passbookError}
+          onRetry={() => loadPassbook(passbookGoal)}
+          onDownloadPdf={handleDownloadPassbookPdf}
+          onClose={closePassbook}
+        />
+      )}
     </Layout>
   );
 }

@@ -1,0 +1,261 @@
+/* AnimatedPassbook.css : styles for AnimatedPassbook.jsx (all classes start with pb-).
+   Uses the "Inter" font if your app has it, and "Courier Prime" for the printed text if you load it
+   (e.g. from Google Fonts); otherwise it falls back to system fonts. */
+
+.pb-overlay {
+  --pb-paper: #eef3ea;
+  --pb-rule: #b7cdb4;
+  --pb-ink: #1c2a4d;          /* printer ink: blue-black */
+  --pb-green: #1f4d36;        /* RupeeRise green */
+  --pb-stamp: #5b3a9a;        /* rubber-stamp violet */
+  --pb-row-h: 36px;
+
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(12, 28, 20, 0.96);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.pb-overlay { grid-template-columns: minmax(0, 1fr); }
+.pb-shell {
+  min-width: 0;
+  justify-self: center;
+  width: min(660px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---- top bar and navigation ---- */
+.pb-bar,
+.pb-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pb-nav { justify-content: center; }
+.pb-bar-title { color: #f3f8f1; font-weight: 600; font-size: 1rem; }
+.pb-bar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.pb-btn {
+  white-space: nowrap;
+  font: 600 0.82rem Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #e8f2e6;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.pb-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.pb-btn:focus-visible { outline: 3px solid #ffd76a; outline-offset: 2px; }
+.pb-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pb-btn-primary { background: #3f8f63; border-color: #3f8f63; color: #fff; }
+.pb-btn-primary:hover:not(:disabled) { background: #4aa573; }
+
+/* ---- the book and page ---- */
+.pb-book { perspective: 1800px; }
+
+.pb-page {
+  position: relative;
+  min-height: 560px;
+  padding: 22px 26px 18px 44px;
+  background:
+    linear-gradient(90deg, rgba(31, 77, 54, 0.22), rgba(31, 77, 54, 0) 28px),
+    var(--pb-paper);
+  border-radius: 4px 12px 12px 4px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 3px 0 0 var(--pb-green);
+  transform-origin: left center;
+  animation: pb-turn 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+@keyframes pb-turn {
+  from { transform: rotateY(-100deg); opacity: 0.3; }
+  to   { transform: rotateY(0);       opacity: 1; }
+}
+
+.pb-letterhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid var(--pb-green);
+  color: var(--pb-green);
+}
+.pb-brand { display: flex; align-items: center; gap: 10px; }
+.pb-brand img { width: 42px; height: 42px; display: block; }
+.pb-bank { font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; }
+.pb-sub  { font-size: 0.82rem; font-weight: 600; }
+
+.pb-state { color: var(--pb-green); font-weight: 600; padding: 40px 0; }
+.pb-state-text { margin: 0 0 14px; color: var(--pb-green); font-size: 0.95rem; line-height: 1.5; }
+.pb-retry {
+  font: 600 0.85rem Inter, system-ui, sans-serif;
+  color: #fff;
+  background: var(--pb-green);
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 20px;
+  cursor: pointer;
+}
+.pb-retry:focus-visible { outline: 3px solid #ffd76a; outline-offset: 2px; }
+
+.pb-sheet { position: relative; min-height: 440px; padding-bottom: 24px; }
+.pb-folio {
+  position: absolute;
+  right: 26px;
+  bottom: 12px;
+  font-size: 0.75rem;
+  color: #5d7a66;
+}
+
+/* ---- the "printing" effect: each line is revealed left to right, one after another ---- */
+.pb-line {
+  min-height: var(--pb-row-h);
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--pb-rule);
+  font-family: "Courier Prime", "Courier New", monospace;
+  font-size: 0.92rem;
+  color: var(--pb-ink);
+  text-shadow: 0 0 0.6px rgba(28, 42, 77, 0.7); /* slight ink bleed */
+  animation: pb-print 0.4s steps(24, end) both;
+  animation-delay: calc(var(--i) * 0.42s);
+}
+
+@keyframes pb-print {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+
+/* account details page */
+.pb-detail { justify-content: space-between; gap: 16px; }
+.pb-label {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #4d6b57;
+  text-shadow: none;
+  flex-shrink: 0;
+}
+.pb-value { text-align: right; font-weight: 700; overflow-wrap: anywhere; }
+
+/* transactions page */
+.pb-row {
+  display: grid;
+  grid-template-columns: 104px 1fr 112px 124px;
+  gap: 8px;
+}
+.pb-row-head {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--pb-green);
+  text-shadow: none;
+  border-bottom: 2px solid var(--pb-green);
+}
+.pb-num { text-align: right; }
+.pb-particulars { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-empty {
+  margin-top: 28px;
+  max-width: 34ch;
+  color: #4d6b57;
+  line-height: 1.5;
+}
+
+/* rubber stamp that lands after the last row is printed */
+.pb-stamp {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 14px;
+  border: 3px double var(--pb-stamp);
+  border-radius: 6px;
+  color: var(--pb-stamp);
+  font: 700 0.7rem Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  transform: rotate(-8deg);
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  animation: pb-stamp-down 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) var(--stamp-delay, 2s) forwards;
+}
+.pb-stamp strong { font-size: 0.95rem; letter-spacing: 0.03em; }
+
+@keyframes pb-stamp-down {
+  from { opacity: 0;    transform: rotate(-8deg) scale(2); }
+  to   { opacity: 0.85; transform: rotate(-8deg) scale(1); }
+}
+
+/* ---- responsive ---- */
+.pb-overlay {
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.pb-tw { overflow-x: auto; overflow-y: hidden; }   /* table scrolls sideways on tiny screens */
+.pb-tw { min-width: 0; }
+.pb-tw > .pb-row { min-width: 290px; }
+.pb-toast { margin: 0; color: #ffd9a8; font-size: 0.85rem; text-align: center; }
+.pb-hint { display: none; margin: 0; color: #cfe3d3; font-size: 0.75rem; text-align: center; }
+
+@media (pointer: coarse) {                         /* touch screens: bigger tap targets */
+  .pb-btn { min-height: 44px; }
+  .pb-hint { display: block; }
+}
+@media (min-width: 768px) {                        /* tablets */
+  .pb-shell { width: min(720px, 100%); }
+  .pb-page { min-height: 600px; padding: 26px 32px 20px 50px; }
+  .pb-sheet { min-height: 470px; }
+}
+@media (max-width: 767px) { .pb-overlay { place-items: start center; } }
+@media (max-width: 560px) {                        /* phones */
+  .pb-page { padding: 18px 14px 18px 30px; min-height: 480px; }
+  .pb-sheet { min-height: 380px; }
+  .pb-row { grid-template-columns: 82px 1fr 52px 66px; gap: 4px; }
+  .pb-line { font-size: 0.74rem; }
+  .pb-row-head { font-size: 0.64rem; }
+  .pb-detail { font-size: 0.82rem; }
+  .pb-bar { flex-direction: column; align-items: stretch; }
+  .pb-bar-actions { justify-content: space-between; }
+  .pb-bar-actions .pb-btn { flex: 1; }
+  .pb-nav .pb-btn { flex: 1 1 40%; }
+  .pb-letterhead { flex-wrap: wrap; gap: 4px; }
+  .pb-brand img { width: 36px; height: 36px; }
+  .pb-stamp { padding: 6px 10px; right: 0; }
+  .pb-folio { right: 14px; }
+}
+@media (max-width: 380px) {                        /* small phones (320-380px) */
+  .pb-overlay {
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  .pb-page { padding: 16px 10px 18px 22px; }
+  .pb-row { grid-template-columns: 68px 1fr 48px 62px; gap: 3px; }
+  .pb-line { font-size: 0.66rem; }
+  .pb-row-head { font-size: 0.58rem; }
+  .pb-tw > .pb-row { min-width: 250px; }
+  .pb-bar-actions .pb-btn { padding-left: 8px; padding-right: 8px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {  /* phone on its side */
+  .pb-page, .pb-sheet { min-height: 0; }
+}
+
+/* ---- respect reduced-motion: show everything immediately ---- */
+@media (prefers-reduced-motion: reduce) {
+  .pb-page,
+  .pb-line { animation: none; }
+  .pb-stamp { animation: none; opacity: 0.85; }
+}
