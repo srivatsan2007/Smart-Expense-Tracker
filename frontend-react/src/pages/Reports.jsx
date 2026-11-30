@@ -9,7 +9,7 @@ import Modal from '../components/Modal.jsx';
 import { notify } from '../components/Toast.jsx';
 import { formatINR, formatDate } from '../utils/formatters.js';
 import { downloadReport } from '../utils/premiumPdf.js';
-import { getAuthHeaders, getFreshAuthHeaders } from '../hooks/useAuth.js';
+import { getAuthHeaders, getFreshAuthHeaders, getFreshToken } from '../hooks/useAuth.js';
 import AtmSplitReceipt from '../components/AtmSplitReceipt.jsx';
 import {
   FileText,
@@ -244,13 +244,14 @@ export default function Reports() {
 
   const processFile = (file) => {
     if (!file) return;
-    const validTypes = ['image/jpeg', 'image/jpg', 'image/png'];
-    if (!validTypes.includes(file.type.toLowerCase())) {
-      notify('Please select an image file (JPG, JPEG, or PNG)', 'warning');
+    const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const validExt = /\.(jpe?g|png|webp)$/i.test(file.name || '');
+    if (!validTypes.includes((file.type || '').toLowerCase()) && !validExt) {
+      notify('Please select an image file (JPG, JPEG, PNG, or WEBP)', 'warning');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      notify('Receipt image size exceeds 5MB limit', 'warning');
+    if (file.size > 8 * 1024 * 1024) {
+      notify('Receipt image size exceeds 8MB limit', 'warning');
       return;
     }
 
@@ -300,9 +301,10 @@ export default function Reports() {
     setExtractedForm(null);
 
     try {
+      const token = await getFreshToken();
       const res = await fetch('/api/ocr/scan', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        headers: { Authorization: `Bearer ${token}` },
         body: formData
       });
 
@@ -314,21 +316,18 @@ export default function Reports() {
           .map((l) => l.trim())
           .filter((l) => l.length > 2);
 
-        // Guess merchant name from top lines
-        let guessedMerchant = '';
-        if (lines.length > 0) {
-          guessedMerchant = lines[0].replace(/[^a-zA-Z0-9 &'-]/g, '').slice(0, 30);
-        }
+        const guessedMerchant =
+          data.extracted?.merchant ||
+          (lines.length > 0 ? lines[0].replace(/[^a-zA-Z0-9 &'-]/g, '').slice(0, 30) : '');
 
         const detectedAmount = data.extracted?.amount ? String(data.extracted.amount) : '';
-        let detectedDate = '';
-        if (data.extracted?.date) {
-          const parts = data.extracted.date.split(/[\/\-]/);
+        let detectedDate = data.extracted?.date || '';
+        if (detectedDate && !/^\d{4}-\d{2}-\d{2}$/.test(detectedDate)) {
+          const parts = detectedDate.split(/[\/\-]/);
           if (parts.length === 3) {
             let [p1, p2, p3] = parts;
             if (p3.length === 2) p3 = '20' + p3;
-            // standard ISO fallback
-            detectedDate = `${p3}-${p1.padStart(2, '0')}-${p2.padStart(2, '0')}`;
+            detectedDate = `${p3}-${p2.padStart(2, '0')}-${p1.padStart(2, '0')}`;
           }
         }
         if (!detectedDate || isNaN(new Date(detectedDate).getTime())) {
@@ -339,7 +338,7 @@ export default function Reports() {
           merchant: guessedMerchant || 'Store / Merchant',
           amount: detectedAmount,
           date: detectedDate,
-          category: 'Food & Dining',
+          category: data.extracted?.category || 'Food & Dining',
           paymentMethod: 'UPI',
           description: guessedMerchant ? `Receipt from ${guessedMerchant}` : 'Scanned receipt expense'
         });
@@ -377,9 +376,10 @@ export default function Reports() {
 
     setSavingExpense(true);
     try {
+      const headers = await getFreshAuthHeaders();
       const res = await fetch('/api/expenses', {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers,
         body: JSON.stringify({
           amount: amt,
           category: extractedForm.category,

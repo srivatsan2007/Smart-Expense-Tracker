@@ -5,14 +5,23 @@ import {
   enableReminders,
   syncBillReminders,
 } from '../utils/localReminders.js';
+import { checkAndDownloadMonthlyReport } from '../utils/autoMonthlyReport.js';
 
 /**
- * Keeps the phone's bill reminders in sync. Renders nothing.
+ * Keeps the phone's bill reminders in sync and triggers automatic monthly
+ * expense PDF download + mobile notification at the start of each new month.
  * Mounted once inside <Layout>, i.e. only for signed-in pages.
  */
 export default function BillReminderSync() {
   useEffect(() => {
-    if (!isNativeApp()) return undefined;
+    // Check once on mount if the previous month's expense PDF should be auto-downloaded
+    const reportTimer = setTimeout(() => {
+      checkAndDownloadMonthlyReport();
+    }, 2500);
+
+    if (!isNativeApp()) {
+      return () => clearTimeout(reportTimer);
+    }
 
     let timer = null;
     const scheduleSync = () => {
@@ -28,13 +37,17 @@ export default function BillReminderSync() {
     }
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') scheduleSync();
+      if (document.visibilityState === 'visible') {
+        scheduleSync();
+        checkAndDownloadMonthlyReport();
+      }
     };
     window.addEventListener('rupeerise:bills-changed', scheduleSync);
     window.addEventListener('rupeerise:prefs-changed', scheduleSync);
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
+      clearTimeout(reportTimer);
       clearTimeout(timer);
       window.removeEventListener('rupeerise:bills-changed', scheduleSync);
       window.removeEventListener('rupeerise:prefs-changed', scheduleSync);

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatCard from '../components/StatCard.jsx';
-import SafeToSpendCard from '../components/SafeToSpendCard.jsx';
 import ChartCanvas from '../components/ChartCanvas.jsx';
 import Modal from '../components/Modal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -46,10 +45,6 @@ export default function Dashboard() {
   const [archiveSummaries, setArchiveSummaries] = useState([]); // past months (for the spending trend)
   const [budget, setBudget] = useState(null);
   const [timeRange, setTimeRange] = useState('all'); // all | 6m | 3m
-  const [customBalance, setCustomBalance] = useState(() => {
-    const saved = localStorage.getItem('rupeerise_custom_balance');
-    return saved !== null && saved !== '' ? Number(saved) : null;
-  });
 
 
   // Quick Action Modal states
@@ -112,17 +107,6 @@ export default function Dashboard() {
       notify('Could not load some dashboard data', 'error');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleOverrideBalance = (newBalance) => {
-    setCustomBalance(newBalance);
-    if (newBalance === null) {
-      localStorage.removeItem('rupeerise_custom_balance');
-      notify('Available balance reset to recorded total');
-    } else {
-      localStorage.setItem('rupeerise_custom_balance', String(newBalance));
-      notify(`Available balance updated to ₹${Number(newBalance).toLocaleString('en-IN')}`);
     }
   };
 
@@ -498,17 +482,6 @@ export default function Dashboard() {
             badgeType="success"
           />
         </div>
-
-        {/* Safe-to-Spend Real-time Financial Commitment Calculator */}
-        <SafeToSpendCard
-          availableBalance={balance}
-          bills={bills}
-          expenses={expenses}
-          savingsGoals={savingsGoals}
-          budget={budget}
-          customBalance={customBalance}
-          onOverrideBalance={handleOverrideBalance}
-        />
 
         {/* Quick Actions Bar */}
         <div className="quick-actions-bar">

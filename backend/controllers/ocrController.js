@@ -1,71 +1,223 @@
 const multer = require('multer');
 const path = require('path');
-const tesseract = require('tesseract.js');
 const fs = require('fs');
+const tesseract = require('tesseract.js');
 
-// Configure multer for local file storage
+const RECEIPTS_DIR = path.join(__dirname, '..', 'uploads', 'receipts');
+
+// Ensure upload directory exists (important on fresh clones / Render ephemeral disk)
+fs.mkdirSync(RECEIPTS_DIR, { recursive: true });
+
 const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, 'backend/uploads/receipts/');
+  destination: (req, file, cb) => {
+    fs.mkdirSync(RECEIPTS_DIR, { recursive: true });
+    cb(null, RECEIPTS_DIR);
   },
-  filename: function (req, file, cb) {
-    cb(null, `${req.user.id}-${Date.now()}${path.extname(file.originalname)}`);
-  }
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+    cb(null, `${req.user.id}-${Date.now()}${ext}`);
+  },
 });
 
-const upload = multer({ 
+const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  limits: { fileSize: 8 * 1024 * 1024 }, // 8MB limit
   fileFilter: (req, file, cb) => {
-    const filetypes = /jpeg|jpg|png/;
-    const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = filetypes.test(file.mimetype);
-
-    if (mimetype && extname) {
+    const allowedExt = /\.(jpe?g|png|webp|bmp)$/i;
+    const allowedMime = /^image\/(jpeg|jpg|png|webp|bmp)$/i;
+    if (allowedMime.test(file.mimetype) || allowedExt.test(file.originalname || '')) {
       return cb(null, true);
-    } else {
-      cb('Error: Images Only (jpeg, jpg, png)!');
+    }
+    return cb(new Error('Only image files (JPG, JPEG, PNG, WEBP) are supported'));
+  },
+});
+
+const MONTHS_MAP = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+};
+
+function parseReceiptAmount(text) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const numPattern = /(?:₹|rs\.?|inr|\$)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;
+
+  const extractNums = (line) => {
+    const out = [];
+    let m;
+    numPattern.lastIndex = 0;
+    while ((m = numPattern.exec(line)) !== null) {
+      const raw = m[1].replace(/,/g, '');
+      const val = parseFloat(raw);
+      // Ignore 10-digit phone numbers / huge IDs / years if isolated
+      if (Number.isFinite(val) && val > 0 && val < 10000000 && !/^\d{10,}$/.test(raw)) {
+        out.push({ val, hasDecimal: raw.includes('.'), raw });
+      }
+    }
+    return out;
+  };
+
+  // Priority 1: Grand total / Net payable / Total amount lines (excluding subtotal/tax/discount/qty)
+  const strongTotal = /(grand\s*total|net\s*(?:amount|payable)|amount\s*payable|total\s*payable|bill\s*amount|total\s*amount|you\s*paid|paid\s*amount)/i;
+  const generalTotal = /\btotal\b/i;
+  const excludeTotal = /(sub\s*-?\s*total|subtotal|tax|gst|cgst|sgst|igst|discount|savings|qty|items?|change|tender)/i;
+
+  const strongMatches = [];
+  const generalMatches = [];
+
+  for (const line of lines) {
+    if (strongTotal.test(line)) {
+      const nums = extractNums(line);
+      if (nums.length) strongMatches.push(nums[nums.length - 1].val);
+    } else if (generalTotal.test(line) && !excludeTotal.test(line)) {
+      const nums = extractNums(line);
+      if (nums.length) generalMatches.push(nums[nums.length - 1].val);
     }
   }
-});
+
+  if (strongMatches.length) return Math.max(...strongMatches);
+  if (generalMatches.length) return Math.max(...generalMatches);
+
+  // Priority 2: Currency-prefixed amounts (₹ / Rs / INR) anywhere in text
+  const currencyNums = [];
+  const currRe = /(?:₹|rs\.?|inr)\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;
+  let cm;
+  while ((cm = currRe.exec(text)) !== null) {
+    const val = parseFloat(cm[1].replace(/,/g, ''));
+    if (Number.isFinite(val) && val > 0 && val < 10000000) currencyNums.push(val);
+  }
+  if (currencyNums.length) return Math.max(...currencyNums);
+
+  // Priority 3: Largest decimal amount (e.g. 249.00)
+  const decimals = [];
+  for (const line of lines) {
+    for (const n of extractNums(line)) {
+      if (n.hasDecimal) decimals.push(n.val);
+    }
+  }
+  if (decimals.length) return Math.max(...decimals);
+
+  return null;
+}
+
+function parseReceiptDate(text) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const validIso = (y, m, d) => {
+    const yi = Number(y);
+    const mi = Number(m);
+    const di = Number(d);
+    if (yi < 2000 || yi > 2099 || mi < 1 || mi > 12 || di < 1 || di > 31) return null;
+    const dt = new Date(Date.UTC(yi, mi - 1, di));
+    if (dt.getUTCFullYear() !== yi || dt.getUTCMonth() + 1 !== mi || dt.getUTCDate() !== di) return null;
+    return `${yi}-${pad(mi)}-${pad(di)}`;
+  };
+
+  // YYYY-MM-DD or YYYY/MM/DD
+  const isoMatch = text.match(/\b(20\d{2})[\/\-](\d{1,2})[\/\-](\d{1,2})\b/);
+  if (isoMatch) {
+    const res = validIso(isoMatch[1], isoMatch[2], isoMatch[3]);
+    if (res) return res;
+  }
+
+  // DD Mon YYYY (e.g., 14 Nov 2026)
+  const monMatch = text.match(/\b(\d{1,2})[\s\-\/]+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[\s,\-\/]+(20\d{2}|\d{2})\b/i);
+  if (monMatch) {
+    const yr = monMatch[3].length === 2 ? `20${monMatch[3]}` : monMatch[3];
+    const mo = MONTHS_MAP[monMatch[2].toLowerCase()];
+    const res = validIso(yr, mo, monMatch[1]);
+    if (res) return res;
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY (Indian standard, fallback to MM/DD/YYYY if middle > 12)
+  const dmyMatch = text.match(/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](20\d{2}|\d{2})\b/);
+  if (dmyMatch) {
+    const p1 = Number(dmyMatch[1]);
+    const p2 = Number(dmyMatch[2]);
+    const yr = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+    if (p2 > 12) {
+      return validIso(yr, p1, p2);
+    }
+    return validIso(yr, p2, p1) || validIso(yr, p1, p2);
+  }
+
+  return null;
+}
+
+function parseMerchantAndCategory(text) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 2);
+  const skip = /^(tax\s*invoice|invoice|receipt|bill\s*no|gstin|gst\s*no|phone|tel|mob|date|time|welcome|thank\s*you|cash\s*memo|order\s*#)/i;
+  let merchant = '';
+  for (const line of lines) {
+    const cleaned = line.replace(/[^a-zA-Z0-9 &'.-]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (cleaned.length >= 3 && !skip.test(cleaned) && !/^\d+$/.test(cleaned)) {
+      merchant = cleaned.slice(0, 40);
+      break;
+    }
+  }
+
+  const lower = text.toLowerCase();
+  let category = 'Other';
+  if (/swiggy|zomato|restaurant|cafe|coffee|pizza|burger|biryani|hotel|bakery|tea|dine|food|kitchen|dhaba/.test(lower)) {
+    category = 'Food & Dining';
+  } else if (/mart|supermarket|grocery|kirana|bigbasket|blinkit|zepto|instamart|dmart|reliance\s*fresh|vegetables|milk/.test(lower)) {
+    category = 'Groceries';
+  } else if (/uber|ola|rapido|petrol|diesel|fuel|hpcl|bpcl|ioc|indian\s*oil|metro|irctc|rail|bus|flight|parking|toll/.test(lower)) {
+    category = 'Transportation';
+  } else if (/pharmacy|medical|chemist|apollo|medplus|hospital|clinic|doctor|health|diagnostic/.test(lower)) {
+    category = 'Healthcare';
+  } else if (/electricity|bescom|tneb|water|gas|broadband|jio|airtel|vi\b|recharge|mobile\s*bill|dth/.test(lower)) {
+    category = 'Utilities';
+  } else if (/amazon|flipkart|myntra|ajio|mall|store|fashion|apparel|electronics|croma|reliance\s*digital/.test(lower)) {
+    category = 'Shopping';
+  } else if (/movie|cinema|pvr|inox|bookmyshow|netflix|spotify|game|concert/.test(lower)) {
+    category = 'Entertainment';
+  }
+
+  return { merchant, category };
+}
 
 // @desc    Upload and parse receipt via OCR
 // @route   POST /api/ocr/scan
 // @access  Private
 const scanReceipt = async (req, res) => {
   if (!req.file) {
-    return res.status(400).json({ message: 'No file uploaded' });
+    return res.status(400).json({ success: false, message: 'No receipt image uploaded' });
   }
 
+  const imagePath = req.file.path;
   try {
-    const imagePath = req.file.path;
-    
-    // Perform OCR
     const { data: { text } } = await tesseract.recognize(imagePath, 'eng');
-    
-    // Simple Regex patterns to extract amount and date (Basic implementation)
-    const amountMatch = text.match(/\$?\d+(\.\d{2})?/); // Basic amount regex
-    const dateMatch = text.match(/\d{2}[\/\-]\d{2}[\/\-]\d{2,4}/); // Basic date regex MM/DD/YYYY or similar
+    const cleanText = String(text || '').trim();
 
-    const amount = amountMatch ? parseFloat(amountMatch[0].replace('$', '')) : null;
-    const date = dateMatch ? dateMatch[0] : null;
+    if (!cleanText) {
+      return res.status(422).json({
+        success: false,
+        message: 'Could not read any text from this image. Try a clearer, well-lit photo.',
+      });
+    }
+
+    const amount = parseReceiptAmount(cleanText);
+    const date = parseReceiptDate(cleanText);
+    const { merchant, category } = parseMerchantAndCategory(cleanText);
 
     res.json({
       success: true,
-      text: text, // full text for debugging/confirmation
+      text: cleanText,
       extracted: {
         amount,
-        date
+        date,
+        merchant,
+        category,
       },
-      fileUrl: `/${imagePath.replace(/\\/g, '/')}`
     });
-
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('OCR scan error:', error);
+    res.status(500).json({ success: false, message: error.message || 'OCR processing failed' });
+  } finally {
+    fs.unlink(imagePath, () => {});
   }
 };
 
 module.exports = {
   upload,
-  scanReceipt
+  scanReceipt,
 };
