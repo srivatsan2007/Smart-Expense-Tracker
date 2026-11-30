@@ -42,10 +42,15 @@ const indexPath = path.join(distPath, 'index.html');
 
 app.use(express.static(distPath));
 
-// Fallback to index.html for client-side SPA routing (excluding API routes)
+// Fallback to index.html for client-side SPA routing (excluding API and static asset routes)
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) {
     return res.status(404).json({ message: 'API endpoint not found' });
+  }
+
+  const ext = path.extname(req.path);
+  if (req.path.startsWith('/assets/') || (ext && ext !== '.html')) {
+    return res.status(404).send('Asset not found');
   }
 
   if (fs.existsSync(indexPath)) {

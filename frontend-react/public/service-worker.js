@@ -1,16 +1,5 @@
-const CACHE_NAME = 'rupeerise-v13';
+const CACHE_NAME = 'rupeerise-v14';
 const urlsToCache = [
-  '/',
-  '/dashboard',
-  '/expenses',
-  '/bills',
-  '/calendar',
-  '/salary',
-  '/savings-goals',
-  '/reports',
-  '/settings',
-  '/login',
-  '/register',
   '/manifest.json',
   '/favicon.png',
   '/images/rupeerise-logo.png'
@@ -51,6 +40,22 @@ self.addEventListener('fetch', event => {
   // Don't intercept API requests or browser extensions
   if (event.request.url.includes('/api/')) return;
   if (!event.request.url.startsWith('http')) return;
+
+  // Network-first for HTML/navigation requests so deployments never serve stale index.html
+  const isNav = event.request.mode === 'navigate' ||
+    (event.request.headers.get('accept') || '').includes('text/html');
+  if (isNav) {
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request)
