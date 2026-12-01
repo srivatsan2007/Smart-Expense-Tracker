@@ -1,4 +1,5 @@
 const { admin } = require('../db');
+const upiSvc = require('../services/upi/upiService');
 
 // @desc    Get all bills for a user
 // @route   GET /api/bills
@@ -88,6 +89,7 @@ const markAsPaid = async (req, res) => {
     const shouldCreateExpense = req.body.createExpense !== false;
 
     let linkedExpenseId = null;
+    let upiTransactionId = null;
 
     // Create linked expense record so that this payment is automatically reflected in spending history
     if (shouldCreateExpense) {
@@ -103,8 +105,21 @@ const markAsPaid = async (req, res) => {
         createdAt: new Date().toISOString()
       };
 
-      const expRef = await db.collection('expenses').add(expenseDoc);
-      linkedExpenseId = expRef.id;
+      if (paymentMethod === 'UPI' && req.body.upi) {
+        // Expense + UPI reference saved together; a duplicate reference stops the payment being recorded
+        const input = upiSvc.upiInputFor(req.body.upi, { direction: 'outgoing', amount: expenseDoc.amount, defaultAt: paymentDate });
+        const { id: upiId, data } = await upiSvc.createUpi(db, req.user.id, input, { createLinked: { type: 'expense', data: expenseDoc } });
+        linkedExpenseId = data.linkedId;
+        upiTransactionId = upiId;
+      } else {
+        const expRef = await db.collection('expenses').add(expenseDoc);
+        linkedExpenseId = expRef.id;
+      }
+    } else if (paymentMethod === 'UPI' && req.body.upi) {
+      // No expense requested: still keep the UPI reference as a standalone record
+      const input = upiSvc.upiInputFor(req.body.upi, { direction: 'outgoing', amount: Number(billData.amount), defaultAt: paymentDate });
+      const standalone = await upiSvc.createUpi(db, req.user.id, { category: billData.category || '', ...input }, {});
+      upiTransactionId = standalone.id;
     }
 
     // Update current bill to paid
@@ -158,9 +173,17 @@ const markAsPaid = async (req, res) => {
     res.json({
       success: true,
       message: 'Bill marked as paid successfully',
-      bill: { _id: updatedDoc.id, ...updatedDoc.data() }
+      bill: { _id: updatedDoc.id, ...updatedDoc.data() },
+      ...(upiTransactionId && { upiTransactionId })
     });
   } catch (error) {
+    if (error instanceof upiSvc.UpiError) {
+      const body = { message: error.message };
+      if (error.code) body.code = error.code;
+      if (error.fields) body.fields = error.fields;
+      if (error.existing) body.existing = error.existing;
+      return res.status(error.status).json(body);
+    }
     console.error('Error marking bill as paid:', error);
     res.status(500).json({ message: error.message });
   }
@@ -193,6 +216,7 @@ const unmarkAsPaid = async (req, res) => {
     if (billData.expenseId) {
       try {
         await db.collection('expenses').doc(billData.expenseId).delete();
+        await upiSvc.detachLinked(db, req.user.id, 'expense', billData.expenseId);
       } catch (err) {
         console.warn('Could not delete associated expense on bill unpay:', err.message);
       }

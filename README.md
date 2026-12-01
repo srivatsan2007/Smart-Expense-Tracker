@@ -148,3 +148,8 @@ The certificate is **self-signed**: signatures are cryptographically valid, but 
 ## 👨‍💻 Author
 **Srivatsan R**
 - GitHub: [@srivatsan2007](https://github.com/srivatsan2007)
+
+
+## UPI Payment Reference Tracker
+
+Manual UPI reference + receipt tracking, linked to expenses and income. It does not verify payments or read bank data. See [docs/UPI_TRACKER.md](docs/UPI_TRACKER.md).

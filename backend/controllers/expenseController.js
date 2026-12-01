@@ -1,6 +1,7 @@
 const { admin } = require('../db');
 const { rolloverUser } = require('../services/monthlyRollover');
 const { currentMonthKey, monthKeyOfDate } = require('../services/monthUtils');
+const upiSvc = require('../services/upi/upiService');
 
 // If a record is dated in a past month it belongs in that month's archive right away
 const archiveIfPastMonth = async (userId, dateValue) => {
@@ -14,6 +15,15 @@ const archiveIfPastMonth = async (userId, dateValue) => {
     }
   }
   return null;
+};
+
+// Same JSON shape the /api/upi controller uses, so forms can show field errors / the duplicate warning
+const sendUpiError = (res, error) => {
+  const body = { message: error.message };
+  if (error.code) body.code = error.code;
+  if (error.fields) body.fields = error.fields;
+  if (error.existing) body.existing = error.existing;
+  return res.status(error.status).json(body);
 };
 
 // @desc    Get all expenses for a user
@@ -65,10 +75,28 @@ const createExpense = async (req, res) => {
       createdAt: new Date().toISOString()
     };
 
+    // UPI payment reference supplied: save the expense AND its UPI record in one transaction.
+    // A duplicate reference is rejected (409) before anything is written.
+    if (req.body.upi) {
+      if (expenseData.paymentMethod !== 'UPI') {
+        return res.status(400).json({ message: 'UPI details can only be saved when the payment method is UPI' });
+      }
+      const input = upiSvc.upiInputFor(req.body.upi, {
+        direction: 'outgoing', amount: expenseData.amount, defaultAt: new Date().toISOString(),
+      });
+      const { id, data } = await upiSvc.createUpi(db, req.user.id, input, { createLinked: { type: 'expense', data: expenseData } });
+      const archivedMonth = await archiveIfPastMonth(req.user.id, expenseData.date);
+      return res.status(201).json({
+        _id: data.linkedId, ...expenseData, upiTransactionId: id, upi: upiSvc.toPublic(id, data),
+        ...(archivedMonth && { archivedMonth }),
+      });
+    }
+
     const docRef = await db.collection('expenses').add(expenseData);
     const archivedMonth = await archiveIfPastMonth(req.user.id, expenseData.date);
     res.status(201).json({ _id: docRef.id, ...expenseData, ...(archivedMonth && { archivedMonth }) });
   } catch (error) {
+    if (error instanceof upiSvc.UpiError) return sendUpiError(res, error);
     res.status(500).json({ message: error.message });
   }
 };
@@ -104,7 +132,36 @@ const updateExpense = async (req, res) => {
         updateData.isMonthly = resolved === 'monthly';
       }
 
-      await expenseRef.update(updateData);
+      const existing = doc.data();
+      const finalMethod = paymentMethod !== undefined ? paymentMethod : existing.paymentMethod;
+
+      if (req.body.upi) {
+        // Adding UPI details to an expense that has none yet: edit + link atomically
+        if (existing.upiTransactionId) {
+          return res.status(400).json({ message: 'This expense already has a UPI reference. Manage it from UPI Transactions.' });
+        }
+        if (finalMethod !== 'UPI') {
+          return res.status(400).json({ message: 'UPI details can only be saved when the payment method is UPI' });
+        }
+        const finalAmount = updateData.amount !== undefined ? updateData.amount : existing.amount;
+        const input = upiSvc.upiInputFor(req.body.upi, {
+          direction: 'outgoing', amount: finalAmount, defaultAt: new Date().toISOString(),
+        });
+        await upiSvc.createUpi(db, req.user.id, input, {
+          linkExisting: { type: 'expense', id: req.params.id, patch: updateData },
+        });
+      } else {
+        // Keep an existing UPI link consistent with the edit
+        if (existing.upiTransactionId) {
+          if (finalMethod !== 'UPI') {
+            await upiSvc.detachLinked(db, req.user.id, 'expense', req.params.id);
+            updateData.upiTransactionId = null;
+          } else if (updateData.amount !== undefined) {
+            await upiSvc.syncLinkedAmount(db, req.user.id, existing.upiTransactionId, updateData.amount);
+          }
+        }
+        await expenseRef.update(updateData);
+      }
       
       const archivedMonth = date !== undefined ? await archiveIfPastMonth(req.user.id, date) : null;
       const updatedDoc = await expenseRef.get();
@@ -113,6 +170,7 @@ const updateExpense = async (req, res) => {
       res.status(404).json({ message: 'Expense not found' });
     }
   } catch (error) {
+    if (error instanceof upiSvc.UpiError) return sendUpiError(res, error);
     res.status(500).json({ message: error.message });
   }
 };
@@ -130,7 +188,13 @@ const deleteExpense = async (req, res) => {
       if (doc.data().user !== req.user.id) {
         return res.status(401).json({ message: 'Not authorized to delete this expense' });
       }
+      const upiLinked = doc.data().upiTransactionId;
       await expenseRef.delete();
+      if (upiLinked) {
+        // The payment proof is kept; it simply becomes an unlinked UPI record
+        try { await upiSvc.detachLinked(db, req.user.id, 'expense', req.params.id); }
+        catch (err) { console.warn('Could not detach UPI record after expense delete:', err.message); }
+      }
       res.json({ message: 'Expense removed' });
     } else {
       res.status(404).json({ message: 'Expense not found' });

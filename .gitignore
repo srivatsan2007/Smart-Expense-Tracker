@@ -56,3 +56,6 @@ keystore.properties
 *.bak
 firebaseServiceAccountKey*
 .idea/
+
+# Private UPI receipt storage (never served statically)
+backend/private_uploads/

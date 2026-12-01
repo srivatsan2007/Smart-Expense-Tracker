@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
@@ -7,6 +7,8 @@ import EmptyState from '../components/EmptyState.jsx';
 import AuthPromptModal from '../components/AuthPromptModal.jsx';
 import { notify } from '../components/Toast.jsx';
 import { getAuthHeaders } from '../hooks/useAuth.js';
+import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
+import { PAYMENT_METHODS, LEGACY_PAYMENT_METHODS, useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
 import {
   Plus,
@@ -22,7 +24,8 @@ import {
   Calendar,
   Sparkles,
   UserPlus,
-  LogIn
+  LogIn,
+  Link2
 } from '../components/Icons.jsx';
 
 const DAILY_CATEGORIES = [
@@ -41,7 +44,6 @@ const ALL_CATEGORIES = [
   'Entertainment', 'Travel', 'Insurance', 'Subscriptions', 'Others',
 ];
 
-const PAYMENT_METHODS = ['Cash', 'Credit Card', 'Debit Card', 'UPI', 'Net Banking'];
 
 const initialForm = () => {
   const p = new URLSearchParams(window.location.search);
@@ -62,6 +64,7 @@ const initialForm = () => {
 
 export default function Expenses() {
   const navigate = useNavigate();
+  const location = useLocation();
   const isLoggedIn = Boolean(localStorage.getItem('token'));
 
   const [expenses, setExpenses] = useState([]);
@@ -74,6 +77,9 @@ export default function Expenses() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(initialForm());
+  const upiDetails = useUpiDetails();
+  const [linkedUpiId, setLinkedUpiId] = useState(null); // UPI record already linked to the expense being edited
+  const [editingLegacyMethod, setEditingLegacyMethod] = useState(false);
 
   // Delete confirmation
   const [deleteId, setDeleteId] = useState(null);
@@ -87,6 +93,8 @@ export default function Expenses() {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [selectedMethod, setSelectedMethod] = useState('ALL');
   const [sortBy, setSortBy] = useState('date-desc');
+  const [dateFilter, setDateFilter] = useState('ALL'); // ALL | today | 7d | month | custom
+  const [customFilterDate, setCustomFilterDate] = useState('');
 
   const fetchExpenses = async () => {
     if (!isLoggedIn) {
@@ -113,6 +121,27 @@ export default function Expenses() {
     fetchExpenses();
   }, []);
 
+  // Open existing Add Expense modal via ?open=add-expense or Central (+) Quick Add
+  useEffect(() => {
+    const p = new URLSearchParams(location.search);
+    const open = p.get('open');
+    if (open === 'add-expense' || open === 'add') {
+      openAddDailyModal();
+      p.delete('open');
+      navigate({ pathname: location.pathname, search: p.toString() }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
+  useEffect(() => {
+    const onQuickAction = (ev) => {
+      if (ev?.detail?.action === 'add-expense') openAddDailyModal();
+    };
+    window.addEventListener('rupeerise:quick-action', onQuickAction);
+    return () => window.removeEventListener('rupeerise:quick-action', onQuickAction);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoggedIn]);
+
   const openAddDailyModal = () => {
     if (!isLoggedIn) {
       setAuthPromptAction('log daily expenses');
@@ -120,6 +149,7 @@ export default function Expenses() {
       return;
     }
     setEditingId(null);
+    setLinkedUpiId(null); setEditingLegacyMethod(false); upiDetails.reset();
     setForm({
       amount: '',
       category: 'Grocery',
@@ -139,6 +169,7 @@ export default function Expenses() {
       return;
     }
     setEditingId(null);
+    setLinkedUpiId(null); setEditingLegacyMethod(false); upiDetails.reset();
     setForm({
       amount: '',
       category: 'Rent',
@@ -159,6 +190,9 @@ export default function Expenses() {
     }
     const isM = exp.expenseType === 'monthly' || exp.isMonthly === true;
     setEditingId(exp._id);
+    setLinkedUpiId(exp.upiTransactionId || null);
+    setEditingLegacyMethod(LEGACY_PAYMENT_METHODS.includes(exp.paymentMethod));
+    upiDetails.reset(exp.date ? new Date(exp.date).toISOString().split('T')[0] : undefined);
     setForm({
       amount: exp.amount,
       category: exp.category || 'Grocery',
@@ -194,6 +228,31 @@ export default function Expenses() {
         isMonthly: form.expenseType === 'monthly'
       };
 
+      // UPI reference details: only sent when the user filled something in and the expense has no UPI link yet
+      if (form.paymentMethod === 'UPI' && !linkedUpiId) {
+        const upiPayload = upiDetails.payload();
+        if (upiPayload) {
+          if (!upiDetails.validate()) { notify('Please correct the UPI details', 'warning'); return; }
+          payload.upi = upiPayload;
+        }
+      }
+
+      // Shows the duplicate warning / field errors from the server and keeps the form open
+      const handleUpiFailure = async (res, fallback) => {
+        const err = await errorFromResponse(res, fallback);
+        if (upiDetails.applyError(err)) {
+          notify(err.isDuplicate ? 'That UPI reference is already recorded' : 'Please correct the UPI details', 'warning');
+        } else {
+          notify(err.message || fallback, 'error');
+        }
+      };
+
+      const finishReceipt = async (saved) => {
+        if (!payload.upi || !upiDetails.upi.receipt) return;
+        const r = await upiDetails.afterSave(saved.upiTransactionId);
+        if (!r.ok) notify(`Expense saved, but the receipt could not be uploaded: ${r.message}`, 'warning');
+      };
+
       if (editingId) {
         // Edit expense
         const res = await fetch(`/api/expenses/${editingId}`, {
@@ -202,11 +261,13 @@ export default function Expenses() {
           body: JSON.stringify(payload),
         });
         if (res.ok) {
+          const saved = await res.json().catch(() => ({}));
+          await finishReceipt(saved);
           notify('Expense updated successfully!');
           setModalOpen(false);
           fetchExpenses();
         } else {
-          notify('Failed to update expense', 'error');
+          await handleUpiFailure(res, 'Failed to update expense');
         }
       } else {
         // Create expense
@@ -217,13 +278,14 @@ export default function Expenses() {
         });
         if (res.ok) {
           const saved = await res.json().catch(() => ({}));
+          await finishReceipt(saved);
           notify(saved.archivedMonth
             ? 'Saved to your Monthly History (it belongs to a past month)'
             : form.expenseType === 'monthly' ? 'Monthly expense recorded!' : 'Daily expense logged successfully!');
           setModalOpen(false);
           fetchExpenses();
         } else {
-          notify('Failed to add expense', 'error');
+          await handleUpiFailure(res, 'Failed to add expense');
         }
       }
     } catch {
@@ -252,6 +314,12 @@ export default function Expenses() {
 
   // Filtered & Sorted list
   const filteredExpenses = useMemo(() => {
+    const now = new Date();
+    const todayStr = now.toISOString().split('T')[0];
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(now.getDate() - 7);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+
     return expenses
       .filter((e) => {
         const matchesCat = selectedCategory === 'ALL' || e.category === selectedCategory;
@@ -262,7 +330,23 @@ export default function Expenses() {
           (e.description && e.description.toLowerCase().includes(query)) ||
           (e.category && e.category.toLowerCase().includes(query)) ||
           (e.paymentMethod && e.paymentMethod.toLowerCase().includes(query));
-        return matchesCat && matchesMethod && matchesQuery;
+
+        let matchesDate = true;
+        if (dateFilter !== 'ALL' && e.date) {
+          const d = new Date(e.date);
+          const dStr = !isNaN(d.getTime()) ? d.toISOString().split('T')[0] : '';
+          if (dateFilter === 'today') matchesDate = dStr === todayStr;
+          else if (dateFilter === '7d') matchesDate = !isNaN(d.getTime()) && d >= sevenDaysAgo;
+          else if (dateFilter === 'month') {
+            matchesDate = !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+          } else if (dateFilter === 'custom' && customFilterDate) {
+            matchesDate = dStr === customFilterDate;
+          }
+        } else if (dateFilter !== 'ALL' && !e.date) {
+          matchesDate = false;
+        }
+
+        return matchesCat && matchesMethod && matchesQuery && matchesDate;
       })
       .sort((a, b) => {
         if (sortBy === 'date-desc') return new Date(b.date) - new Date(a.date);
@@ -271,7 +355,7 @@ export default function Expenses() {
         if (sortBy === 'amount-asc') return Number(a.amount || 0) - Number(b.amount || 0);
         return 0;
       });
-  }, [expenses, searchQuery, selectedCategory, selectedMethod, sortBy]);
+  }, [expenses, searchQuery, selectedCategory, selectedMethod, sortBy, dateFilter, customFilterDate]);
 
   // Split into Daily Expenses vs Monthly Expenses
   const dailyExpenses = useMemo(() => {
@@ -314,74 +398,152 @@ export default function Expenses() {
     }
 
     return (
-      <div className="table-wrapper" style={{ border: 'none', borderRadius: 0 }}>
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Category</th>
-              <th>Description</th>
-              <th>Method</th>
-              <th style={{ textAlign: 'right' }}>Amount</th>
-              <th style={{ textAlign: 'center', width: 80 }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((exp) => {
-              const catColor = CATEGORY_COLORS[exp.category] || 'var(--primary-color)';
-              return (
-                <tr key={exp._id}>
-                  <td style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
-                    {formatDate(exp.date)}
-                  </td>
-                  <td>
+      <>
+        <div className="table-wrapper desktop-only" style={{ border: 'none', borderRadius: 0 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Category</th>
+                <th>Description</th>
+                <th>Method</th>
+                <th style={{ textAlign: 'right' }}>Amount</th>
+                <th style={{ textAlign: 'center', width: 80 }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((exp) => {
+                const catColor = CATEGORY_COLORS[exp.category] || 'var(--primary-color)';
+                return (
+                  <tr key={exp._id}>
+                    <td style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontSize: '0.82rem' }}>
+                      {formatDate(exp.date)}
+                    </td>
+                    <td>
+                      <span
+                        className="badge"
+                        style={{
+                          backgroundColor: `${catColor}15`,
+                          color: catColor,
+                          border: `1px solid ${catColor}30`,
+                          fontSize: '0.74rem'
+                        }}
+                      >
+                        {exp.category}
+                      </span>
+                    </td>
+                    <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                      {exp.description || <span style={{ color: 'var(--text-muted)' }}>-</span>}
+                    </td>
+                    <td>
+                      <span className="badge badge-neutral" style={{ fontSize: '0.72rem' }}>
+                        <CreditCard size={11} /> {exp.paymentMethod || 'Cash'}
+                      </span>
+                      {exp.upiTransactionId && (
+                        <Link to={`/upi-transactions?open=${exp.upiTransactionId}`} title="UPI reference linked: view" style={{ marginLeft: 6, color: 'var(--primary-color)', verticalAlign: 'middle' }}>
+                          <Link2 size={13} />
+                        </Link>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--danger-color)', whiteSpace: 'nowrap' }}>
+                      -{formatINR(exp.amount)}
+                    </td>
+                    <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      <button
+                        className="btn btn-ghost"
+                        style={{ padding: 6, minHeight: 0 }}
+                        onClick={() => openEditModal(exp)}
+                        title="Edit"
+                      >
+                        <Edit2 size={15} color="var(--primary-color)" />
+                      </button>
+                      <button
+                        className="btn btn-ghost"
+                        style={{ padding: 6, minHeight: 0 }}
+                        onClick={() => promptDelete(exp._id)}
+                        title="Delete"
+                      >
+                        <Trash2 size={15} color="var(--danger-color)" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Touch-Friendly Expense Cards */}
+        <div className="mobile-only mobile-cards-list">
+          {list.map((exp) => {
+            const catColor = CATEGORY_COLORS[exp.category] || 'var(--primary-color)';
+            return (
+              <div key={exp._id} className="mobile-tx-card">
+                <div className="mobile-tx-top">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="mobile-tx-title">
+                      {exp.description || exp.category}
+                    </div>
+                    <div className="mobile-tx-sub">{formatDate(exp.date)}</div>
+                  </div>
+                  <div className="mobile-tx-amount" style={{ color: 'var(--danger-color)' }}>
+                    -{formatINR(exp.amount)}
+                  </div>
+                </div>
+
+                <div className="mobile-tx-footer">
+                  <div className="mobile-tx-badges">
                     <span
                       className="badge"
                       style={{
                         backgroundColor: `${catColor}15`,
                         color: catColor,
                         border: `1px solid ${catColor}30`,
-                        fontSize: '0.74rem'
+                        fontSize: '0.7rem',
                       }}
                     >
                       {exp.category}
                     </span>
-                  </td>
-                  <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>
-                    {exp.description || <span style={{ color: 'var(--text-muted)' }}>-</span>}
-                  </td>
-                  <td>
-                    <span className="badge badge-neutral" style={{ fontSize: '0.72rem' }}>
-                      <CreditCard size={11} /> {exp.paymentMethod || 'Cash'}
+                    <span className="badge badge-neutral" style={{ fontSize: '0.7rem' }}>
+                      <CreditCard size={10} /> {exp.paymentMethod || 'Cash'}
                     </span>
-                  </td>
-                  <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--danger-color)', whiteSpace: 'nowrap' }}>
-                    -{formatINR(exp.amount)}
-                  </td>
-                  <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    {exp.upiTransactionId && (
+                      <Link
+                        to={`/upi-transactions?open=${exp.upiTransactionId}`}
+                        title="UPI reference linked: view"
+                        style={{ color: 'var(--primary-color)', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Link2 size={13} />
+                      </Link>
+                    )}
+                  </div>
+
+                  <div className="mobile-tx-actions">
                     <button
-                      className="btn btn-ghost"
-                      style={{ padding: 6, minHeight: 0 }}
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '5px 9px', minHeight: 0, fontSize: '0.74rem', borderRadius: 8 }}
                       onClick={() => openEditModal(exp)}
-                      title="Edit"
+                      aria-label="Edit expense"
                     >
-                      <Edit2 size={15} color="var(--primary-color)" />
+                      <Edit2 size={13} color="var(--primary-color)" />
                     </button>
                     <button
-                      className="btn btn-ghost"
-                      style={{ padding: 6, minHeight: 0 }}
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '5px 9px', minHeight: 0, fontSize: '0.74rem', borderRadius: 8 }}
                       onClick={() => promptDelete(exp._id)}
-                      title="Delete"
+                      aria-label="Delete expense"
                     >
-                      <Trash2 size={15} color="var(--danger-color)" />
+                      <Trash2 size={13} color="var(--danger-color)" />
                     </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </>
     );
   };
 
@@ -472,7 +634,7 @@ export default function Expenses() {
         )}
 
         {/* Top Summary Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+        <div className="mobile-summary-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
           {/* Overall Total */}
           <div className="glass-card" style={{ padding: '16px 20px' }}>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, textTransform: 'uppercase' }}>
@@ -548,6 +710,7 @@ export default function Expenses() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
             {/* Two-Side Segmented View Switcher */}
             <div
+              className="mobile-filter-scroll"
               style={{
                 display: 'inline-flex',
                 background: 'var(--bg-main, #f6faf2)',
@@ -655,7 +818,7 @@ export default function Expenses() {
                 onChange={(e) => setSelectedMethod(e.target.value)}
               >
                 <option value="ALL">All Methods</option>
-                {PAYMENT_METHODS.map((m) => (
+                {[...PAYMENT_METHODS, ...LEGACY_PAYMENT_METHODS].map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>
@@ -676,6 +839,35 @@ export default function Expenses() {
                 <option value="amount-asc">Amount (Low to High)</option>
               </select>
             </div>
+
+            <div className="mobile-only" style={{ minWidth: 140, flex: '1 1 130px' }}>
+              <select
+                className="form-control"
+                style={{ fontSize: '0.82rem' }}
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                aria-label="Filter by date"
+              >
+                <option value="ALL">All Dates</option>
+                <option value="today">Today</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="month">This Month</option>
+                <option value="custom">Specific Date</option>
+              </select>
+            </div>
+
+            {dateFilter === 'custom' && (
+              <div className="mobile-only" style={{ minWidth: 150, flex: '1 1 140px' }}>
+                <input
+                  type="date"
+                  className="form-control"
+                  style={{ fontSize: '0.82rem' }}
+                  value={customFilterDate}
+                  onChange={(e) => setCustomFilterDate(e.target.value)}
+                  aria-label="Choose specific date"
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -684,6 +876,7 @@ export default function Expenses() {
         {/* ------------------------------------------------------------- */}
         {viewMode === 'both' ? (
           <div
+            className="expenses-dual-grid"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
@@ -973,20 +1166,15 @@ export default function Expenses() {
             />
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Payment Method</label>
-            <select
-              className="form-control"
-              value={form.paymentMethod}
-              onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
-            >
-              {PAYMENT_METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
+          <PaymentMethodFields
+            method={form.paymentMethod}
+            onMethodChange={(m) => setForm({ ...form, paymentMethod: m })}
+            details={upiDetails}
+            direction="outgoing"
+            amount={form.amount}
+            includeLegacy={editingLegacyMethod}
+            linkedUpiId={linkedUpiId}
+          />
 
           <div className="form-group">
             <label className="form-label">Description (Optional)</label>

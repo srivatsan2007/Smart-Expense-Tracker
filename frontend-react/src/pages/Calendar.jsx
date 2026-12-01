@@ -6,6 +6,8 @@ import Modal from '../components/Modal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { notify } from '../components/Toast.jsx';
 import { getAuthHeaders } from '../hooks/useAuth.js';
+import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
+import { useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
 import {
   Calendar as CalendarIcon,
@@ -57,6 +59,8 @@ export default function FinancialCalendar() {
     createExpense: true
   });
   const [processingPayment, setProcessingPayment] = useState(false);
+  const payUpi = useUpiDetails();
+  const quickUpi = useUpiDetails();
 
   // Quick Add Modal
   const [quickAddModalOpen, setQuickAddModalOpen] = useState(false);
@@ -250,6 +254,10 @@ export default function FinancialCalendar() {
   const selectedDateKey = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
   const rawDayEvents = eventsByDate[selectedDateKey] || [];
 
+  // Fresh UPI fields (defaulting to the selected day) every time the quick-add modal opens
+  useEffect(() => { if (quickAddModalOpen) quickUpi.reset(selectedDateKey); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickAddModalOpen]);
+
   // Filter items based on active chip and search query
   const filterEvent = (item) => {
     // Search query check
@@ -297,12 +305,19 @@ export default function FinancialCalendar() {
       paymentReference: '',
       createExpense: true
     });
+    payUpi.reset();
     setPayModalOpen(true);
   };
 
   const handleConfirmPayment = async (e) => {
     e.preventDefault();
     if (!selectedBillToPay) return;
+
+    let upiPayload;
+    if (paymentForm.paymentMethod === 'UPI') {
+      upiPayload = payUpi.payload();
+      if (upiPayload && !payUpi.validate()) { notify('Please correct the UPI details', 'warning'); return; }
+    }
 
     try {
       setProcessingPayment(true);
@@ -313,17 +328,27 @@ export default function FinancialCalendar() {
           paymentMethod: paymentForm.paymentMethod,
           paymentReference: paymentForm.paymentReference,
           createExpense: paymentForm.createExpense,
-          paidDate: new Date().toISOString()
+          paidDate: new Date().toISOString(),
+          ...(upiPayload ? { upi: upiPayload } : {})
         })
       });
 
       if (res.ok) {
+        if (upiPayload && payUpi.upi.receipt) {
+          const saved = await res.json().catch(() => ({}));
+          const r = await payUpi.afterSave(saved.upiTransactionId);
+          if (!r.ok) notify(`Payment saved, but the receipt could not be uploaded: ${r.message}`, 'warning');
+        }
         notify(`Bill "${selectedBillToPay.title || selectedBillToPay.billName}" marked as paid!`);
         setPayModalOpen(false);
         fetchData();
       } else {
-        const err = await res.json().catch(() => ({}));
-        notify(err.message || 'Failed to update payment status', 'error');
+        const err = await errorFromResponse(res, 'Failed to update payment status');
+        if (payUpi.applyError(err)) {
+          notify(err.isDuplicate ? 'That UPI reference is already recorded. The bill was not marked as paid.' : 'Please correct the UPI details', 'warning');
+        } else {
+          notify(err.message || 'Failed to update payment status', 'error');
+        }
       }
     } catch (err) {
       console.error(err);
@@ -364,6 +389,11 @@ export default function FinancialCalendar() {
 
     try {
       if (addType === 'expense') {
+        let upiPayload;
+        if (quickExpenseForm.paymentMethod === 'UPI') {
+          upiPayload = quickUpi.payload();
+          if (upiPayload && !quickUpi.validate()) { notify('Please correct the UPI details', 'warning'); return; }
+        }
         const res = await fetch('/api/expenses', {
           method: 'POST',
           headers: getAuthHeaders(),
@@ -372,17 +402,28 @@ export default function FinancialCalendar() {
             category: quickExpenseForm.category,
             paymentMethod: quickExpenseForm.paymentMethod,
             description: quickExpenseForm.description,
-            date: formattedDate
+            date: formattedDate,
+            ...(upiPayload ? { upi: upiPayload } : {})
           })
         });
 
         if (res.ok) {
+          if (upiPayload && quickUpi.upi.receipt) {
+            const saved = await res.json().catch(() => ({}));
+            const r = await quickUpi.afterSave(saved.upiTransactionId);
+            if (!r.ok) notify(`Expense saved, but the receipt could not be uploaded: ${r.message}`, 'warning');
+          }
           notify('Expense logged on calendar!');
           setQuickAddModalOpen(false);
           setQuickExpenseForm({ amount: '', category: 'Grocery', paymentMethod: 'UPI', description: '' });
           fetchData();
         } else {
-          notify('Failed to add expense', 'error');
+          const err = await errorFromResponse(res, 'Failed to add expense');
+          if (quickUpi.applyError(err)) {
+            notify(err.isDuplicate ? 'That UPI reference is already recorded' : 'Please correct the UPI details', 'warning');
+          } else {
+            notify(err.message || 'Failed to add expense', 'error');
+          }
         }
       } else {
         const res = await fetch('/api/bills', {
@@ -893,31 +934,26 @@ export default function FinancialCalendar() {
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Payment Method</label>
-              <select
-                className="form-control"
-                value={paymentForm.paymentMethod}
-                onChange={(e) => setPaymentForm({ ...paymentForm, paymentMethod: e.target.value })}
-              >
-                <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
-                <option value="Net Banking">Net Banking</option>
-                <option value="Credit Card">Credit Card</option>
-                <option value="Debit Card">Debit Card</option>
-                <option value="Cash">Cash</option>
-              </select>
-            </div>
+            <PaymentMethodFields
+              method={paymentForm.paymentMethod}
+              onMethodChange={(m) => setPaymentForm({ ...paymentForm, paymentMethod: m })}
+              details={payUpi}
+              direction="outgoing"
+              amount={selectedBillToPay.amount}
+            />
 
-            <div className="form-group">
-              <label className="form-label">Payment Reference / Transaction ID (Optional)</label>
-              <input
-                type="text"
-                placeholder="e.g. UPI Ref 3241098..."
-                className="form-control"
-                value={paymentForm.paymentReference}
-                onChange={(e) => setPaymentForm({ ...paymentForm, paymentReference: e.target.value })}
-              />
-            </div>
+            {paymentForm.paymentMethod !== 'UPI' && (
+              <div className="form-group">
+                <label className="form-label">Payment Reference / Transaction ID (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Cheque no. or card slip no."
+                  className="form-control"
+                  value={paymentForm.paymentReference}
+                  onChange={(e) => setPaymentForm({ ...paymentForm, paymentReference: e.target.value })}
+                />
+              </div>
+            )}
 
             <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0' }}>
               <input
@@ -1012,6 +1048,14 @@ export default function FinancialCalendar() {
                   <option value="Others">Others</option>
                 </select>
               </div>
+
+              <PaymentMethodFields
+                method={quickExpenseForm.paymentMethod}
+                onMethodChange={(m) => setQuickExpenseForm({ ...quickExpenseForm, paymentMethod: m })}
+                details={quickUpi}
+                direction="outgoing"
+                amount={quickExpenseForm.amount}
+              />
 
               <div className="form-group">
                 <label className="form-label">Description (Optional)</label>

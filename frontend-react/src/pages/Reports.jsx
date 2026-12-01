@@ -6,10 +6,13 @@ import firebase from 'firebase/compat/app';
 import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
+import ChartCanvas from '../components/ChartCanvas.jsx';
 import { notify } from '../components/Toast.jsx';
-import { formatINR, formatDate } from '../utils/formatters.js';
+import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
 import { downloadReport } from '../utils/premiumPdf.js';
 import { getAuthHeaders, getFreshAuthHeaders, getFreshToken } from '../hooks/useAuth.js';
+import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
+import { PAYMENT_METHODS, useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import AtmSplitReceipt from '../components/AtmSplitReceipt.jsx';
 import {
   FileText,
@@ -47,13 +50,6 @@ const CATEGORIES = [
   'Other'
 ];
 
-const PAYMENT_METHODS = [
-  'UPI',
-  'Credit Card',
-  'Debit Card',
-  'Cash',
-  'Net Banking'
-];
 
 function getDateRange(periodKey, customStart, customEnd) {
   const now = new Date();
@@ -126,6 +122,7 @@ export default function Reports() {
   const [receiptPreview, setReceiptPreview] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState(null); // null | 'success' | 'warning' | 'error'
+  const scanUpi = useUpiDetails();
   const [extractedForm, setExtractedForm] = useState(null); // { merchant, amount, date, category, paymentMethod, description }
   const [savingExpense, setSavingExpense] = useState(false);
 
@@ -210,6 +207,68 @@ export default function Reports() {
       avgTicket
     };
   }, [allExpenses, activeRange]);
+
+  // Mobile Reports Analytics Summary (income, expenses, balance, savings rate + donut chart)
+  const mobileMonthlyMetrics = useMemo(() => {
+    const now = new Date();
+    const currMonth = now.getMonth();
+    const currYear = now.getFullYear();
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    const currMonthName = monthNames[currMonth];
+
+    const monthlyInc = allSalaries
+      .filter((s) => s.month === currMonthName && Number(s.year) === currYear)
+      .reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+
+    const monthlyExp = allExpenses
+      .filter((e) => {
+        if (!e.date) return false;
+        const d = new Date(e.date);
+        return d.getMonth() === currMonth && d.getFullYear() === currYear;
+      })
+      .reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+
+    const balance = monthlyInc - monthlyExp;
+    const savingsRate = monthlyInc > 0 ? ((balance / monthlyInc) * 100).toFixed(1) : null;
+
+    const byCat = {};
+    periodSummary.filteredExpenses.forEach((e) => {
+      const cat = e.category || 'Other';
+      byCat[cat] = (byCat[cat] || 0) + (Number(e.amount) || 0);
+    });
+    const labels = Object.keys(byCat);
+    const data = Object.values(byCat);
+    const colors = labels.map((c) => CATEGORY_COLORS[c] || '#64748B');
+
+    return {
+      monthlyInc,
+      monthlyExp,
+      balance,
+      savingsRate,
+      chartConfig: {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{ data, backgroundColor: colors, borderWidth: 2, borderColor: 'var(--card-bg)' }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { boxWidth: 10, padding: 12, color: 'var(--text-secondary)', font: { family: 'Inter', size: 11 } },
+            },
+          },
+        },
+      },
+      hasChartData: data.length > 0,
+    };
+  }, [allSalaries, allExpenses, periodSummary.filteredExpenses]);
 
   // Handle Export Actions (PDF, Excel, CSV)
   const handleExport = async (type) => {
@@ -364,6 +423,12 @@ export default function Reports() {
   };
 
   // Save the extracted expense to database
+  // Fresh UPI fields whenever a new scanned receipt is loaded into the form.
+  // (These are typed by the user: nothing from the scanned image is used to fill them.)
+  const hasScan = Boolean(extractedForm);
+  useEffect(() => { if (hasScan) scanUpi.reset(extractedForm.date); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasScan]);
+
   const handleSaveExtractedExpense = async (e) => {
     e.preventDefault();
     if (!extractedForm) return;
@@ -372,6 +437,12 @@ export default function Reports() {
     if (isNaN(amt) || amt <= 0) {
       notify('Please enter a valid expense amount in INR', 'warning');
       return;
+    }
+
+    let upiPayload;
+    if (extractedForm.paymentMethod === 'UPI') {
+      upiPayload = scanUpi.payload();
+      if (upiPayload && !scanUpi.validate()) { notify('Please correct the UPI details', 'warning'); return; }
     }
 
     setSavingExpense(true);
@@ -385,17 +456,27 @@ export default function Reports() {
           category: extractedForm.category,
           date: extractedForm.date,
           paymentMethod: extractedForm.paymentMethod,
-          description: extractedForm.description || extractedForm.merchant || 'Receipt Expense'
+          description: extractedForm.description || extractedForm.merchant || 'Receipt Expense',
+          ...(upiPayload ? { upi: upiPayload } : {})
         })
       });
 
       if (res.ok) {
+        if (upiPayload && scanUpi.upi.receipt) {
+          const saved = await res.json().catch(() => ({}));
+          const r = await scanUpi.afterSave(saved.upiTransactionId);
+          if (!r.ok) notify(`Expense saved, but the receipt could not be uploaded: ${r.message}`, 'warning');
+        }
         notify(`Saved ₹${amt} expense to your tracker!`, 'success');
         removeReceipt();
         loadFinancialData();
       } else {
-        const err = await res.json().catch(() => ({}));
-        notify(err.message || 'Failed to save expense', 'error');
+        const err = await errorFromResponse(res, 'Failed to save expense');
+        if (scanUpi.applyError(err)) {
+          notify(err.isDuplicate ? 'That UPI reference is already recorded' : 'Please correct the UPI details', 'warning');
+        } else {
+          notify(err.message || 'Failed to save expense', 'error');
+        }
       }
     } catch (err) {
       console.error('Error saving expense:', err);
@@ -566,8 +647,53 @@ export default function Reports() {
         subtitle="Analyze your finances, export reports, and scan receipts."
       />
 
+      {/* Mobile Monthly Analytics Summary (hidden on desktop) */}
+      <div className="mobile-only" style={{ marginBottom: 16 }}>
+        <div className="stat-grid" style={{ marginBottom: 14 }}>
+          <div className="glass-card stat-card">
+            <div className="stat-details">
+              <h3>Monthly Income</h3>
+              <p style={{ color: 'var(--success-color)' }}>{formatINR(mobileMonthlyMetrics.monthlyInc)}</p>
+            </div>
+          </div>
+          <div className="glass-card stat-card">
+            <div className="stat-details">
+              <h3>Monthly Expenses</h3>
+              <p style={{ color: 'var(--danger-color)' }}>{formatINR(mobileMonthlyMetrics.monthlyExp)}</p>
+            </div>
+          </div>
+          <div className="glass-card stat-card">
+            <div className="stat-details">
+              <h3>Remaining Balance</h3>
+              <p style={{ color: mobileMonthlyMetrics.balance >= 0 ? 'var(--primary-color)' : 'var(--danger-color)' }}>
+                {formatINR(mobileMonthlyMetrics.balance)}
+              </p>
+            </div>
+          </div>
+          <div className="glass-card stat-card">
+            <div className="stat-details">
+              <h3>Savings Rate</h3>
+              <p>{mobileMonthlyMetrics.savingsRate !== null ? `${mobileMonthlyMetrics.savingsRate}%` : 'N/A'}</p>
+            </div>
+          </div>
+        </div>
+
+        {mobileMonthlyMetrics.hasChartData && (
+          <div className="glass-card" style={{ marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Spending Analytics</h3>
+              <span className="badge badge-primary" style={{ fontSize: '0.7rem' }}>{activeRange.label}</span>
+            </div>
+            <div className="chart-canvas-wrapper" style={{ minHeight: 210, height: 220 }}>
+              <ChartCanvas config={mobileMonthlyMetrics.chartConfig} />
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* 3 Main Workspace Cards: Stacked/Grid Layout */}
       <div
+        className="reports-workspace-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
@@ -1057,6 +1183,15 @@ export default function Reports() {
                   </select>
                 </div>
               </div>
+
+              <PaymentMethodFields
+                method={extractedForm.paymentMethod}
+                onMethodChange={() => {}}
+                showMethodSelect={false}
+                details={scanUpi}
+                direction="outgoing"
+                amount={parseFloat(extractedForm.amount) || 0}
+              />
 
               <div className="form-group" style={{ marginBottom: 12 }}>
                 <label className="form-label" style={{ fontSize: '0.78rem' }}>Merchant / Description</label>

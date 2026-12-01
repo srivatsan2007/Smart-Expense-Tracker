@@ -541,6 +541,7 @@ export default function SavingsGoals() {
         ) : (
           /* Responsive Goal Cards Grid */
           <div
+            className="savings-goals-grid"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',

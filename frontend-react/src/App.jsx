@@ -18,6 +18,7 @@ const Salary = lazy(() => import('./pages/Salary.jsx'));
 const SavingsGoals = lazy(() => import('./pages/SavingsGoals.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Verify = lazy(() => import('./pages/Verify.jsx'));
+const UpiTransactions = lazy(() => import('./pages/UpiTransactions.jsx'));
 const Terms = lazy(() => import('./pages/Terms.jsx'));
 
 import SplashScreen from './components/SplashScreen.jsx';
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/salary" element={<Salary />} />
           <Route path="/savings-goals" element={<SavingsGoals />} />
           <Route path="/history" element={<History />} />
+          <Route path="/upi-transactions" element={<UpiTransactions />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/login" element={<Login />} />

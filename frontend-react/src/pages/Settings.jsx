@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
@@ -23,7 +24,9 @@ import {
   RefreshCw,
   Check,
   Info,
-  Download
+  Download,
+  Sun,
+  Moon
 } from '../components/Icons.jsx';
 import {
   isPushNotificationSupported,
@@ -51,8 +54,33 @@ const MONTHS = [
 ];
 
 export default function Settings() {
+  const location = useLocation();
   const currentMonthIdx = new Date().getMonth();
   const currentYearVal = new Date().getFullYear();
+  const [darkTheme, setDarkTheme] = useState(() => localStorage.getItem('theme') === 'dark');
+
+  useEffect(() => {
+    if (location.hash === '#profile') {
+      setTimeout(() => {
+        document.getElementById('profile')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    }
+  }, [location.hash]);
+
+  useEffect(() => {
+    const sync = () => setDarkTheme(localStorage.getItem('theme') === 'dark');
+    window.addEventListener('rupeerise:theme-changed', sync);
+    return () => window.removeEventListener('rupeerise:theme-changed', sync);
+  }, []);
+
+  const toggleMobileTheme = () => {
+    const next = !darkTheme;
+    setDarkTheme(next);
+    if (next) document.body.setAttribute('data-theme', 'dark');
+    else document.body.removeAttribute('data-theme');
+    localStorage.setItem('theme', next ? 'dark' : 'light');
+    window.dispatchEvent(new Event('rupeerise:theme-changed'));
+  };
 
   const [month, setMonth] = useState(MONTHS[currentMonthIdx]);
   const [year, setYear] = useState(currentYearVal);
@@ -543,6 +571,7 @@ export default function Settings() {
       )}
 
       <div
+        className="settings-columns-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
@@ -944,8 +973,39 @@ export default function Settings() {
 
         {/* Right Column: Profile & Danger Zone */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          {/* Mobile Appearance Card */}
+          <div className="glass-card mobile-only">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: 'var(--primary-light)',
+                    color: 'var(--primary-color)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {darkTheme ? <Moon size={20} /> : <Sun size={20} />}
+                </div>
+                <div>
+                  <h3 style={{ fontSize: '1.02rem', fontWeight: 600, margin: 0 }}>Appearance</h3>
+                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
+                    {darkTheme ? 'Dark Forest Theme active' : 'Light Olive Theme active'}
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="btn btn-secondary" style={{ padding: '8px 14px', fontSize: '0.8rem' }} onClick={toggleMobileTheme}>
+                {darkTheme ? 'Use Light' : 'Use Dark'}
+              </button>
+            </div>
+          </div>
+
           {/* Profile Card */}
-          <div className="glass-card">
+          <div id="profile" className="glass-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
               <div
                 style={{

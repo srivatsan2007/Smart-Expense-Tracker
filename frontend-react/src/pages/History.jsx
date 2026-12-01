@@ -357,19 +357,31 @@ export default function History() {
                 {detail.salaries.length === 0 ? (
                   <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>No income was recorded this month.</p>
                 ) : (
-                  <div className="table-wrapper">
-                    <table>
-                      <thead><tr><th>Period</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
-                      <tbody>
-                        {detail.salaries.map((s) => (
-                          <tr key={s.id}>
-                            <td>{s.month} {s.year}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--success-color)' }}>+{formatINR(s.amount)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <>
+                    <div className="table-wrapper desktop-only">
+                      <table>
+                        <thead><tr><th>Period</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
+                        <tbody>
+                          {detail.salaries.map((s) => (
+                            <tr key={s.id}>
+                              <td>{s.month} {s.year}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--success-color)' }}>+{formatINR(s.amount)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="mobile-only mobile-cards-list" style={{ padding: 0 }}>
+                      {detail.salaries.map((s) => (
+                        <div key={s.id} className="mobile-tx-card">
+                          <div className="mobile-tx-top">
+                            <div className="mobile-tx-title">{s.month} {s.year}</div>
+                            <div className="mobile-tx-amount" style={{ color: 'var(--success-color)' }}>+{formatINR(s.amount)}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -378,24 +390,49 @@ export default function History() {
                 {detail.expenses.length === 0 ? (
                   <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>No expenses were recorded this month.</p>
                 ) : (
-                  <div className="table-wrapper">
-                    <table>
-                      <thead>
-                        <tr><th>Date</th><th>Category</th><th>Description</th><th>Method</th><th style={{ textAlign: 'right' }}>Amount</th></tr>
-                      </thead>
-                      <tbody>
-                        {detail.expenses.map((e) => (
-                          <tr key={e.id}>
-                            <td>{formatDate(e.date)}</td>
-                            <td><span className="badge badge-default">{e.category}</span></td>
-                            <td>{e.description || '-'}</td>
-                            <td>{e.paymentMethod || '-'}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatINR(e.amount)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <>
+                    <div className="table-wrapper desktop-only">
+                      <table>
+                        <thead>
+                          <tr><th>Date</th><th>Category</th><th>Description</th><th>Method</th><th style={{ textAlign: 'right' }}>Amount</th></tr>
+                        </thead>
+                        <tbody>
+                          {detail.expenses.map((e) => (
+                            <tr key={e.id}>
+                              <td>{formatDate(e.date)}</td>
+                              <td><span className="badge badge-default">{e.category}</span></td>
+                              <td>{e.description || '-'}</td>
+                              <td>{e.paymentMethod || '-'}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatINR(e.amount)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="mobile-only mobile-cards-list" style={{ padding: 0 }}>
+                      {detail.expenses.map((e) => (
+                        <div key={e.id} className="mobile-tx-card">
+                          <div className="mobile-tx-top">
+                            <div style={{ minWidth: 0 }}>
+                              <div className="mobile-tx-title">{e.description || e.category}</div>
+                              <div className="mobile-tx-sub">{formatDate(e.date)}</div>
+                            </div>
+                            <div className="mobile-tx-amount" style={{ color: 'var(--danger-color)' }}>
+                              -{formatINR(e.amount)}
+                            </div>
+                          </div>
+                          <div className="mobile-tx-footer">
+                            <div className="mobile-tx-badges">
+                              <span className="badge badge-default" style={{ fontSize: '0.7rem' }}>{e.category}</span>
+                              {e.paymentMethod && (
+                                <span className="badge badge-neutral" style={{ fontSize: '0.7rem' }}>{e.paymentMethod}</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
 

@@ -1,6 +1,8 @@
 const { admin } = require('../db');
 const { rolloverUser } = require('../services/monthlyRollover');
 const { currentMonthKey, monthKeyOfSalary } = require('../services/monthUtils');
+const upiSvc = require('../services/upi/upiService');
+const { isValidPaymentMethod } = require('../services/upi/validation');
 
 // If a salary is recorded for a past month it belongs in that month's archive right away
 const archiveIfPastMonth = async (userId, record) => {
@@ -51,7 +53,7 @@ const getSalaries = async (req, res) => {
 // @route   POST /api/salaries
 // @access  Private
 const createSalary = async (req, res) => {
-  const { amount, month, year } = req.body;
+  const { amount, month, year, paymentMethod } = req.body;
 
   try {
     const db = admin.firestore();
@@ -62,10 +64,41 @@ const createSalary = async (req, res) => {
       year
     };
 
+    // Optional payment method (additive field). Without it the document is exactly what it always was.
+    if (paymentMethod !== undefined) {
+      if (!isValidPaymentMethod(paymentMethod)) {
+        return res.status(400).json({ message: 'Invalid payment method' });
+      }
+      salaryData.paymentMethod = paymentMethod;
+    }
+    if (req.body.incomeCategory) salaryData.incomeCategory = String(req.body.incomeCategory).slice(0, 60);
+
+    if (req.body.upi) {
+      if (paymentMethod !== 'UPI') {
+        return res.status(400).json({ message: 'UPI details can only be saved when the payment method is UPI' });
+      }
+      const input = upiSvc.upiInputFor(req.body.upi, {
+        direction: 'incoming', amount: salaryData.amount, defaultAt: new Date().toISOString(),
+      });
+      const { id, data } = await upiSvc.createUpi(db, req.user.id, input, { createLinked: { type: 'income', data: salaryData } });
+      const archivedMonth = await archiveIfPastMonth(req.user.id, salaryData);
+      return res.status(201).json({
+        _id: data.linkedId, ...salaryData, upiTransactionId: id, upi: upiSvc.toPublic(id, data),
+        ...(archivedMonth && { archivedMonth }),
+      });
+    }
+
     const docRef = await db.collection('salaries').add(salaryData);
     const archivedMonth = await archiveIfPastMonth(req.user.id, salaryData);
     res.status(201).json({ _id: docRef.id, ...salaryData, ...(archivedMonth && { archivedMonth }) });
   } catch (error) {
+    if (error instanceof upiSvc.UpiError) {
+      const body = { message: error.message };
+      if (error.code) body.code = error.code;
+      if (error.fields) body.fields = error.fields;
+      if (error.existing) body.existing = error.existing;
+      return res.status(error.status).json(body);
+    }
     res.status(500).json({ message: error.message });
   }
 };
@@ -92,6 +125,9 @@ const updateSalary = async (req, res) => {
       if (year !== undefined) updateData.year = year;
 
       await salaryRef.update(updateData);
+      if (updateData.amount !== undefined && doc.data().upiTransactionId) {
+        await upiSvc.syncLinkedAmount(db, req.user.id, doc.data().upiTransactionId, updateData.amount);
+      }
       
       const archivedMonth = (month !== undefined || year !== undefined)
         ? await archiveIfPastMonth(req.user.id, { ...doc.data(), ...updateData })
@@ -119,7 +155,12 @@ const deleteSalary = async (req, res) => {
       if (doc.data().user !== req.user.id) {
         return res.status(401).json({ message: 'Not authorized to delete this salary' });
       }
+      const upiLinked = doc.data().upiTransactionId;
       await salaryRef.delete();
+      if (upiLinked) {
+        try { await upiSvc.detachLinked(db, req.user.id, 'income', req.params.id); }
+        catch (err) { console.warn('Could not detach UPI record after income delete:', err.message); }
+      }
       res.json({ message: 'Salary removed' });
     } else {
       res.status(404).json({ message: 'Salary not found' });

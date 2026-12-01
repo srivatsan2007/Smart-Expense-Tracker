@@ -4,6 +4,10 @@ import { useRequireAuth, logoutUser } from '../hooks/useAuth.js';
 import Calculator from './Calculator.jsx';
 import BillReminderSync from './BillReminderSync.jsx';
 import ToastContainer from './Toast.jsx';
+import MobileHeader from './mobile/MobileHeader.jsx';
+import MobileBottomNav from './mobile/MobileBottomNav.jsx';
+import MobileQuickAddSheet from './mobile/MobileQuickAddSheet.jsx';
+import MobileMoreSheet from './mobile/MobileMoreSheet.jsx';
 import {
   LayoutDashboard,
   Receipt,
@@ -20,11 +24,13 @@ import {
   X,
   User,
   Archive,
+  Smartphone,
 } from './Icons.jsx';
 import '../css/style.css';
 import '../css/dashboard.css';
 import '../css/responsive.css';
 import '../css/calculator.css';
+import '../css/mobile.css';
 
 const NAV_ITEMS = [
   { path: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -32,6 +38,7 @@ const NAV_ITEMS = [
   { path: 'expenses', label: 'Expenses', icon: Receipt },
   { path: 'bills', label: 'Bills', icon: CalendarCheck },
   { path: 'salary', label: 'Salary', icon: Wallet },
+  { path: 'upi-transactions', label: 'UPI Transactions', icon: Smartphone },
   { path: 'savings-goals', label: 'Savings Goals', icon: Target },
   { path: 'history', label: 'Monthly History', icon: Archive },
   { path: 'reports', label: 'Reports', icon: FileText },
@@ -43,6 +50,8 @@ export default function Layout({ title, active, children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
   const user = JSON.parse(localStorage.getItem('user') || 'null');
 
@@ -61,9 +70,18 @@ export default function Layout({ title, active, children }) {
     localStorage.setItem('theme', dark ? 'dark' : 'light');
   }, [dark]);
 
-  // Close mobile drawer on route change
+  // Keep theme in sync when toggled from Settings page
+  useEffect(() => {
+    const syncTheme = () => setDark(localStorage.getItem('theme') === 'dark');
+    window.addEventListener('rupeerise:theme-changed', syncTheme);
+    return () => window.removeEventListener('rupeerise:theme-changed', syncTheme);
+  }, []);
+
+  // Close mobile drawer & bottom sheets on route change
   useEffect(() => {
     setMobileMenuOpen(false);
+    setQuickAddOpen(false);
+    setMoreOpen(false);
   }, [location.pathname]);
 
   const initials = user?.name
@@ -73,7 +91,10 @@ export default function Layout({ title, active, children }) {
   return (
     <div className="app-container">
       <BillReminderSync />
-      {/* Mobile Hamburger Button */}
+      {/* Compact Mobile Header (hidden on desktop >= 993px) */}
+      <MobileHeader user={user} />
+
+      {/* Mobile Hamburger Button (legacy desktop-drawer fallback, hidden by mobile.css) */}
       <button
         className="mobile-menu-btn"
         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -187,6 +208,37 @@ export default function Layout({ title, active, children }) {
 
       {/* Main Page Area */}
       <main className="main-content">{children}</main>
+
+      {/* Floating Mobile Pill Bottom Navigation & Bottom Sheets (hidden on desktop >= 993px) */}
+      <MobileBottomNav
+        currentPath={currentPath}
+        quickAddOpen={quickAddOpen}
+        moreOpen={moreOpen}
+        onToggleQuickAdd={() => {
+          setMoreOpen(false);
+          setQuickAddOpen((v) => !v);
+        }}
+        onToggleMore={() => {
+          setQuickAddOpen(false);
+          setMoreOpen((v) => !v);
+        }}
+      />
+
+      <MobileQuickAddSheet
+        isOpen={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        currentPath={currentPath}
+      />
+
+      <MobileMoreSheet
+        isOpen={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        currentPath={currentPath}
+        dark={dark}
+        onToggleTheme={() => setDark((d) => !d)}
+        onLogout={() => logoutUser(navigate)}
+        user={user}
+      />
 
       {/* Toast Notifications container */}
       <ToastContainer />

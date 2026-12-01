@@ -8,6 +8,8 @@ import Modal from '../components/Modal.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { notify } from '../components/Toast.jsx';
 import { getAuthHeaders } from '../hooks/useAuth.js';
+import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
+import { useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
 import {
   Wallet,
@@ -21,6 +23,8 @@ import {
   Clock,
   ArrowRight,
   Sparkles,
+  Target,
+  Archive,
 } from '../components/Icons.jsx';
 
 const MONTH_NAMES = [
@@ -34,7 +38,6 @@ const EXPENSE_CATEGORIES = [
   'Entertainment', 'Travel', 'Others',
 ];
 
-const PAYMENT_METHODS = ['Cash', 'Credit Card', 'Debit Card', 'UPI', 'Net Banking'];
 
 export default function Dashboard() {
   const [loading, setLoading] = useState(true);
@@ -73,7 +76,16 @@ export default function Dashboard() {
     amount: '',
     month: MONTH_NAMES[new Date().getMonth()],
     year: new Date().getFullYear(),
+    paymentMethod: 'Bank Transfer',
   });
+
+  // UPI reference details for the two quick-add forms
+  const expenseUpi = useUpiDetails();
+  const salaryUpi = useUpiDetails();
+  useEffect(() => { if (expenseModalOpen) expenseUpi.reset(expenseForm.date); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expenseModalOpen]);
+  useEffect(() => { if (salaryModalOpen) salaryUpi.reset(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salaryModalOpen]);
 
   const user = JSON.parse(localStorage.getItem('user') || 'null');
 
@@ -112,6 +124,18 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchData();
+  }, []);
+
+  // Listen for Central (+) Quick Add Sheet actions while on Dashboard
+  useEffect(() => {
+    const onQuickAction = (ev) => {
+      const action = ev?.detail?.action;
+      if (action === 'add-expense') setExpenseModalOpen(true);
+      else if (action === 'add-bill') setBillModalOpen(true);
+      else if (action === 'add-salary' || action === 'add-income') setSalaryModalOpen(true);
+    };
+    window.addEventListener('rupeerise:quick-action', onQuickAction);
+    return () => window.removeEventListener('rupeerise:quick-action', onQuickAction);
   }, []);
 
   // Totals & Metrics
@@ -229,6 +253,49 @@ export default function Dashboard() {
     };
   }, [expenses]);
 
+  // Mobile F: Category spending breakdown with percentages
+  const categoryBreakdown = useMemo(() => {
+    const byCategory = {};
+    let sum = 0;
+    expenses.forEach((e) => {
+      const cat = e.category || 'Other';
+      const amt = Number(e.amount || 0);
+      byCategory[cat] = (byCategory[cat] || 0) + amt;
+      sum += amt;
+    });
+    return Object.entries(byCategory)
+      .map(([category, amount]) => ({
+        category,
+        amount,
+        percent: sum > 0 ? ((amount / sum) * 100).toFixed(1) : '0.0',
+        color: CATEGORY_COLORS[category] || '#64748B',
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [expenses]);
+
+  // Mobile G: Unified Recent Transactions (Expenses + Income/Salary)
+  const recentTransactions = useMemo(() => {
+    const expItems = expenses.map((e) => ({
+      id: `exp-${e._id}`,
+      type: 'expense',
+      title: e.description || e.category || 'Expense',
+      category: e.category || 'Other',
+      date: e.date || e.createdAt,
+      amount: Number(e.amount || 0),
+    }));
+    const salItems = salaries.map((s) => ({
+      id: `sal-${s._id}`,
+      type: 'income',
+      title: s.month && s.year ? `Salary (${s.month} ${s.year})` : 'Income / Salary',
+      category: s.paymentMethod || 'Income',
+      date: s.createdAt || s.date || `${s.year || new Date().getFullYear()}-${String((MONTH_NAMES.indexOf(s.month) + 1) || 1).padStart(2, '0')}-01`,
+      amount: Number(s.amount || 0),
+    }));
+    return [...expItems, ...salItems]
+      .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+      .slice(0, 6);
+  }, [expenses, salaries]);
+
   // Chart: Monthly Spending Bar
   const monthlyChartConfig = useMemo(() => {
     const byMonth = {};
@@ -298,13 +365,23 @@ export default function Dashboard() {
   // Quick Action Handlers
   const handleAddExpense = async (e) => {
     e.preventDefault();
+    let upiPayload;
+    if (expenseForm.paymentMethod === 'UPI') {
+      upiPayload = expenseUpi.payload();
+      if (upiPayload && !expenseUpi.validate()) { notify('Please correct the UPI details', 'warning'); return; }
+    }
     try {
       const res = await fetch('/api/expenses', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify(expenseForm),
+        body: JSON.stringify(upiPayload ? { ...expenseForm, upi: upiPayload } : expenseForm),
       });
       if (res.ok) {
+        if (upiPayload && expenseUpi.upi.receipt) {
+          const saved = await res.json().catch(() => ({}));
+          const r = await expenseUpi.afterSave(saved.upiTransactionId);
+          if (!r.ok) notify(`Expense saved, but the receipt could not be uploaded: ${r.message}`, 'warning');
+        }
         notify('Expense added successfully!');
         setExpenseModalOpen(false);
         setExpenseForm({
@@ -316,8 +393,12 @@ export default function Dashboard() {
         });
         fetchData();
       } else {
-        const err = await res.json();
-        notify(err.message || 'Failed to add expense', 'error');
+        const err = await errorFromResponse(res, 'Failed to add expense');
+        if (expenseUpi.applyError(err)) {
+          notify(err.isDuplicate ? 'That UPI reference is already recorded' : 'Please correct the UPI details', 'warning');
+        } else {
+          notify(err.message || 'Failed to add expense', 'error');
+        }
       }
     } catch {
       notify('An error occurred while adding expense', 'error');
@@ -353,18 +434,33 @@ export default function Dashboard() {
 
   const handleAddSalary = async (e) => {
     e.preventDefault();
+    let upiPayload;
+    if (salaryForm.paymentMethod === 'UPI') {
+      upiPayload = salaryUpi.payload();
+      if (upiPayload && !salaryUpi.validate()) { notify('Please correct the UPI details', 'warning'); return; }
+    }
     try {
       const res = await fetch('/api/salaries', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify(salaryForm),
+        body: JSON.stringify(upiPayload ? { ...salaryForm, upi: upiPayload } : salaryForm),
       });
       if (res.ok) {
+        if (upiPayload && salaryUpi.upi.receipt) {
+          const saved = await res.json().catch(() => ({}));
+          const r = await salaryUpi.afterSave(saved.upiTransactionId);
+          if (!r.ok) notify(`Income saved, but the receipt could not be uploaded: ${r.message}`, 'warning');
+        }
         notify('Salary income recorded!');
         setSalaryModalOpen(false);
         fetchData();
       } else {
-        notify('Failed to record salary', 'error');
+        const err = await errorFromResponse(res, 'Failed to record salary');
+        if (salaryUpi.applyError(err)) {
+          notify(err.isDuplicate ? 'That UPI reference is already recorded' : 'Please correct the UPI details', 'warning');
+        } else {
+          notify(err.message || 'Failed to record salary', 'error');
+        }
       }
     } catch {
       notify('An error occurred', 'error');
@@ -589,7 +685,9 @@ export default function Dashboard() {
             </div>
 
             <div className="chart-canvas-wrapper">
-              {expenses.length > 0 ? (
+              {loading ? (
+                <div className="skeleton" style={{ width: '100%', height: '210px' }} />
+              ) : expenses.length > 0 ? (
                 <ChartCanvas config={categoryChartConfig} />
               ) : (
                 <EmptyState
@@ -598,6 +696,25 @@ export default function Dashboard() {
                 />
               )}
             </div>
+
+            {categoryBreakdown.length > 0 && (
+              <div className="mobile-only mobile-cat-breakdown">
+                {categoryBreakdown.slice(0, 6).map((c) => (
+                  <div key={c.category} className="mobile-cat-row">
+                    <div className="mobile-cat-left">
+                      <span className="mobile-cat-dot" style={{ backgroundColor: c.color }} />
+                      <span className="mobile-cat-name">{c.category}</span>
+                    </div>
+                    <div className="mobile-cat-right">
+                      <span style={{ fontWeight: 700, color: 'var(--text-color)' }}>
+                        {formatINR(c.amount)}
+                      </span>
+                      <span className="mobile-cat-pct">{c.percent}%</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -616,7 +733,12 @@ export default function Dashboard() {
             </div>
 
             <div>
-              {billStats.upcoming.length === 0 ? (
+              {loading ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="skeleton" style={{ height: 46 }} />
+                  <div className="skeleton" style={{ height: 46 }} />
+                </div>
+              ) : billStats.upcoming.length === 0 ? (
                 <EmptyState
                   icon={CalendarCheck}
                   title="All caught up!"
@@ -624,8 +746,8 @@ export default function Dashboard() {
                 />
               ) : (
                 billStats.upcoming.map((b) => (
-                  <div key={b._id} className="widget-item">
-                    <div>
+                  <div key={b._id} className="widget-item" style={{ gap: 10 }}>
+                    <div style={{ minWidth: 0 }}>
                       <div className="widget-item-title">{b.billName}</div>
                       <div className="widget-item-sub">
                         <span
@@ -637,17 +759,27 @@ export default function Dashboard() {
                           {b.diffDays < 0 ? `Overdue by ${Math.abs(b.diffDays)}d` : b.diffDays === 0 ? 'Due Today' : `Due in ${b.diffDays}d`}
                         </span>{' '}
                         • {b.category}
+                        <span className="mobile-only"> • {formatDate(b.dueDate)}</span>
                       </div>
                     </div>
-                    <div className="widget-item-amount">{formatINR(b.amount)}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                      <div className="widget-item-amount">{formatINR(b.amount)}</div>
+                      <Link
+                        to="/bills"
+                        className="mobile-only btn btn-primary"
+                        style={{ padding: '5px 10px', fontSize: '0.72rem', borderRadius: 8 }}
+                      >
+                        Pay Now
+                      </Link>
+                    </div>
                   </div>
                 ))
               )}
             </div>
           </div>
 
-          {/* Recent Expenses Widget */}
-          <div className="glass-card">
+          {/* Desktop: Original Recent Expenses Widget */}
+          <div className="glass-card desktop-only">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
                 <h3>Recent Expenses</h3>
@@ -700,6 +832,203 @@ export default function Dashboard() {
               )}
             </div>
           </div>
+
+          {/* Mobile G: Recent Transactions (Expenses + Income indicators) */}
+          <div className="glass-card mobile-only">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3>Recent Transactions</h3>
+                <p style={{ margin: 0, fontSize: '0.8rem' }}>Latest income &amp; expense activity</p>
+              </div>
+              <Link to="/expenses" className="btn btn-ghost" style={{ padding: '4px 8px', fontSize: '0.8rem' }}>
+                View All <ArrowRight size={14} />
+              </Link>
+            </div>
+
+            {loading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="skeleton" style={{ height: 48 }} />
+                <div className="skeleton" style={{ height: 48 }} />
+              </div>
+            ) : recentTransactions.length === 0 ? (
+              <EmptyState
+                icon={Receipt}
+                title="No recent transactions"
+                description="Record an expense or salary to view recent transactions."
+              />
+            ) : (
+              <div>
+                {recentTransactions.map((tx) => {
+                  const isInc = tx.type === 'income';
+                  return (
+                    <div key={tx.id} className="widget-item" style={{ gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 'var(--radius-sm)',
+                            backgroundColor: isInc
+                              ? 'var(--success-light)'
+                              : `${CATEGORY_COLORS[tx.category] || '#64748B'}18`,
+                            color: isInc
+                              ? 'var(--success-color)'
+                              : CATEGORY_COLORS[tx.category] || 'var(--primary-color)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 700,
+                            fontSize: '0.85rem',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {isInc ? '+' : (tx.category || 'E')[0]}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="widget-item-title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {tx.title}
+                          </div>
+                          <div className="widget-item-sub" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span
+                              className={`badge ${isInc ? 'badge-success' : 'badge-danger'}`}
+                              style={{ padding: '2px 6px', fontSize: '0.64rem' }}
+                            >
+                              {isInc ? 'Income' : 'Expense'}
+                            </span>
+                            <span>{tx.category}</span>
+                            <span>• {formatDate(tx.date)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className="widget-item-amount"
+                        style={{ color: isInc ? 'var(--success-color)' : 'var(--danger-color)', flexShrink: 0 }}
+                      >
+                        {isInc ? '+' : '-'}{formatINR(tx.amount)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Mobile H: Savings Goals Summary */}
+          <div className="glass-card mobile-only">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3>Savings Goals</h3>
+                <p style={{ margin: 0, fontSize: '0.8rem' }}>Target &amp; progress overview</p>
+              </div>
+              <Link to="/savings-goals" className="btn btn-ghost" style={{ padding: '4px 8px', fontSize: '0.8rem' }}>
+                Manage <ArrowRight size={14} />
+              </Link>
+            </div>
+
+            {loading ? (
+              <div className="skeleton" style={{ height: 74 }} />
+            ) : savingsGoals.length === 0 ? (
+              <EmptyState
+                icon={Target}
+                title="No savings goals yet"
+                description="Set a target in Savings Goals to track your savings."
+              />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {savingsGoals.slice(0, 4).map((g) => {
+                  const saved = Number(g.currentAmount) || 0;
+                  const target = Number(g.targetAmount) || 0;
+                  const pct = target > 0 ? Math.min(100, (saved / target) * 100) : 0;
+                  return (
+                    <div
+                      key={g._id}
+                      style={{
+                        padding: '12px',
+                        borderRadius: 12,
+                        background: 'var(--bg-main)',
+                        border: '1px solid var(--card-border)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
+                        <strong style={{ fontSize: '0.88rem', color: 'var(--text-color)' }}>{g.name}</strong>
+                        <span className="badge badge-primary" style={{ fontSize: '0.68rem' }}>
+                          {pct.toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="budget-progress-bar-bg" style={{ height: 7, margin: '6px 0' }}>
+                        <div
+                          className="budget-progress-bar-fill"
+                          style={{
+                            width: `${pct}%`,
+                            background: pct >= 100 ? 'var(--success-color)' : 'var(--primary-color)',
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        <span>Saved: <strong style={{ color: 'var(--success-color)' }}>{formatINR(saved)}</strong></span>
+                        <span>Target: <strong>{formatINR(target)}</strong></span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Mobile I: Monthly History Summary */}
+          <div className="glass-card mobile-only">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3>Monthly History</h3>
+                <p style={{ margin: 0, fontSize: '0.8rem' }}>Past months income, spend &amp; balance</p>
+              </div>
+              <Link to="/history" className="btn btn-ghost" style={{ padding: '4px 8px', fontSize: '0.8rem' }}>
+                View All <ArrowRight size={14} />
+              </Link>
+            </div>
+
+            {loading ? (
+              <div className="skeleton" style={{ height: 74 }} />
+            ) : archiveSummaries.length === 0 ? (
+              <EmptyState
+                icon={Archive}
+                title="No past months archived"
+                description="Completed calendar months appear here automatically."
+              />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {archiveSummaries.slice(0, 3).map((m) => (
+                  <div
+                    key={m.key}
+                    style={{
+                      padding: '12px',
+                      borderRadius: 12,
+                      background: 'var(--bg-main)',
+                      border: '1px solid var(--card-border)',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>{m.label}</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, fontSize: '0.75rem' }}>
+                      <div>
+                        <div style={{ color: 'var(--text-muted)' }}>Income</div>
+                        <div style={{ fontWeight: 700, color: 'var(--success-color)' }}>{formatINR(m.salaryTotal)}</div>
+                      </div>
+                      <div>
+                        <div style={{ color: 'var(--text-muted)' }}>Expenses</div>
+                        <div style={{ fontWeight: 700, color: 'var(--danger-color)' }}>{formatINR(m.expenseTotal)}</div>
+                      </div>
+                      <div>
+                        <div style={{ color: 'var(--text-muted)' }}>Balance</div>
+                        <div style={{ fontWeight: 700, color: m.balance >= 0 ? 'var(--primary-color)' : 'var(--danger-color)' }}>
+                          {formatINR(m.balance)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -749,20 +1078,13 @@ export default function Dashboard() {
             />
           </div>
 
-          <div className="form-group">
-            <label>Payment Method</label>
-            <select
-              className="form-control"
-              value={expenseForm.paymentMethod}
-              onChange={(e) => setExpenseForm({ ...expenseForm, paymentMethod: e.target.value })}
-            >
-              {PAYMENT_METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
+          <PaymentMethodFields
+            method={expenseForm.paymentMethod}
+            onMethodChange={(m) => setExpenseForm({ ...expenseForm, paymentMethod: m })}
+            details={expenseUpi}
+            direction="outgoing"
+            amount={expenseForm.amount}
+          />
 
           <div className="form-group">
             <label>Description (Optional)</label>
@@ -909,6 +1231,15 @@ export default function Dashboard() {
               onChange={(e) => setSalaryForm({ ...salaryForm, year: e.target.value })}
             />
           </div>
+
+          <PaymentMethodFields
+            method={salaryForm.paymentMethod}
+            onMethodChange={(m) => setSalaryForm({ ...salaryForm, paymentMethod: m })}
+            details={salaryUpi}
+            direction="incoming"
+            amount={salaryForm.amount ? Number(salaryForm.amount) : 0}
+            label="Received Via"
+          />
 
           <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
             <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>

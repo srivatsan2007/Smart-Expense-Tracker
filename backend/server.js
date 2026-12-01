@@ -35,6 +35,7 @@ app.use('/api/sign', require('./routes/signRoutes'));
 app.use('/api/verify', require('./routes/verifyRoutes'));
 app.use('/api/archives', require('./routes/archiveRoutes'));
 app.use('/api/shared', require('./routes/sharedRoutes'));
+app.use('/api/upi', require('./routes/upiRoutes'));
 
 // Serve frontend static files
 const distPath = path.join(__dirname, '../frontend-react/dist');

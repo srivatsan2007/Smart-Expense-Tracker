@@ -7,7 +7,9 @@ import EmptyState from '../components/EmptyState.jsx';
 import { notify } from '../components/Toast.jsx';
 import { formatINR } from '../utils/formatters.js';
 import { getAuthHeaders } from '../hooks/useAuth.js';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
+import { useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import {
   Wallet,
   Plus,
@@ -26,16 +28,22 @@ const MONTHS = [
 const emptyForm = () => ({
   amount: '',
   month: MONTHS[new Date().getMonth()],
-  year: new Date().getFullYear()
+  year: new Date().getFullYear(),
+  paymentMethod: 'Bank Transfer'
 });
 
 export default function Salary() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [salaries, setSalaries] = useState([]);
   const [lastMonth, setLastMonth] = useState(null); // archived summary of the previous month, if any
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(emptyForm());
   const [submitting, setSubmitting] = useState(false);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const upiDetails = useUpiDetails();
+  useEffect(() => { if (isAddOpen) upiDetails.reset(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAddOpen]);
   const [deleteId, setDeleteId] = useState(null);
 
   const fetchSalaries = async () => {
@@ -71,6 +79,31 @@ export default function Salary() {
     })();
   }, []);
 
+  // Open existing Record Monthly Income modal via ?open=add-salary / add-income or Central (+) Quick Add
+  useEffect(() => {
+    const p = new URLSearchParams(location.search);
+    const open = p.get('open');
+    if (open === 'add-salary' || open === 'add-income' || open === 'add') {
+      setForm(emptyForm());
+      setIsAddOpen(true);
+      p.delete('open');
+      navigate({ pathname: location.pathname, search: p.toString() }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
+  useEffect(() => {
+    const onQuickAction = (ev) => {
+      const action = ev?.detail?.action;
+      if (action === 'add-salary' || action === 'add-income') {
+        setForm(emptyForm());
+        setIsAddOpen(true);
+      }
+    };
+    window.addEventListener('rupeerise:quick-action', onQuickAction);
+    return () => window.removeEventListener('rupeerise:quick-action', onQuickAction);
+  }, []);
+
   const stats = useMemo(() => {
     const total = salaries.reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
     const count = salaries.length;
@@ -91,6 +124,16 @@ export default function Salary() {
       return;
     }
 
+    // UPI reference details are optional: only sent when the user filled something in
+    let upiPayload;
+    if (form.paymentMethod === 'UPI') {
+      upiPayload = upiDetails.payload();
+      if (upiPayload && !upiDetails.validate()) {
+        notify('Please correct the UPI details', 'warning');
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch('/api/salaries', {
@@ -99,12 +142,18 @@ export default function Salary() {
         body: JSON.stringify({
           amount: Number(form.amount),
           month: form.month,
-          year: Number(form.year)
+          year: Number(form.year),
+          paymentMethod: form.paymentMethod,
+          ...(upiPayload ? { upi: upiPayload } : {})
         })
       });
 
       if (res.ok) {
         const saved = await res.json().catch(() => ({}));
+        if (upiPayload && upiDetails.upi.receipt) {
+          const r = await upiDetails.afterSave(saved.upiTransactionId);
+          if (!r.ok) notify(`Income saved, but the receipt could not be uploaded: ${r.message}`, 'warning');
+        }
         if (saved.archivedMonth) {
           notify('Saved to your Monthly History (it belongs to a past month)', 'success');
         } else {
@@ -114,8 +163,12 @@ export default function Salary() {
         setIsAddOpen(false);
         fetchSalaries();
       } else {
-        const err = await res.json().catch(() => ({}));
-        notify(err.message || 'Failed to record salary', 'error');
+        const err = await errorFromResponse(res, 'Failed to record salary');
+        if (upiDetails.applyError(err)) {
+          notify(err.isDuplicate ? 'That UPI reference is already recorded' : 'Please correct the UPI details', 'warning');
+        } else {
+          notify(err.message || 'Failed to record salary', 'error');
+        }
       }
     } catch (error) {
       console.error('Error adding salary:', error);
@@ -243,78 +296,135 @@ export default function Salary() {
             }}
           />
         ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Period</th>
-                  <th>Month</th>
-                  <th>Year</th>
-                  <th>Amount</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {salaries.map((s) => (
-                  <tr key={s._id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div
+          <>
+            <div className="table-wrapper desktop-only">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Period</th>
+                    <th>Month</th>
+                    <th>Year</th>
+                    <th>Amount</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {salaries.map((s) => (
+                    <tr key={s._id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: '50%',
+                              background: 'rgba(16, 185, 129, 0.1)',
+                              color: 'var(--success-color)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}
+                          >
+                            <IndianRupee size={18} />
+                          </div>
+                          <div>
+                            <span style={{ fontWeight: 600 }}>{s.month} {s.year}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="badge badge-default">{s.month}</span>
+                      </td>
+                      <td style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
+                        {s.year}
+                      </td>
+                      <td>
+                        <span
                           style={{
-                            width: 36,
-                            height: 36,
-                            borderRadius: '50%',
-                            background: 'rgba(16, 185, 129, 0.1)',
-                            color: 'var(--success-color)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
+                            fontWeight: 700,
+                            fontSize: '1rem',
+                            color: 'var(--success-color)'
                           }}
                         >
-                          <IndianRupee size={18} />
-                        </div>
-                        <div>
-                          <span style={{ fontWeight: 600 }}>{s.month} {s.year}</span>
-                        </div>
+                          +{formatINR(s.amount)}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteId(s._id)}
+                          className="btn btn-secondary btn-icon"
+                          title="Delete record"
+                          style={{
+                            color: 'var(--danger-color)',
+                            borderColor: 'rgba(239, 68, 68, 0.25)',
+                            background: 'rgba(239, 68, 68, 0.05)'
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Salary Cards */}
+            <div className="mobile-only mobile-cards-list" style={{ padding: 0 }}>
+              {salaries.map((s) => (
+                <div key={s._id} className="mobile-tx-card">
+                  <div className="mobile-tx-top">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: '50%',
+                          background: 'var(--success-light)',
+                          color: 'var(--success-color)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <IndianRupee size={17} />
                       </div>
-                    </td>
-                    <td>
-                      <span className="badge badge-default">{s.month}</span>
-                    </td>
-                    <td style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
-                      {s.year}
-                    </td>
-                    <td>
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          fontSize: '1rem',
-                          color: 'var(--success-color)'
-                        }}
-                      >
-                        +{formatINR(s.amount)}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteId(s._id)}
-                        className="btn btn-secondary btn-icon"
-                        title="Delete record"
-                        style={{
-                          color: 'var(--danger-color)',
-                          borderColor: 'rgba(239, 68, 68, 0.25)',
-                          background: 'rgba(239, 68, 68, 0.05)'
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="mobile-tx-title">{s.month} {s.year}</div>
+                        <div className="mobile-tx-sub">{s.paymentMethod || 'Bank Transfer'}</div>
+                      </div>
+                    </div>
+                    <div className="mobile-tx-amount" style={{ color: 'var(--success-color)' }}>
+                      +{formatINR(s.amount)}
+                    </div>
+                  </div>
+                  <div className="mobile-tx-footer">
+                    <div className="mobile-tx-badges">
+                      <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>{s.month}</span>
+                      <span className="badge badge-neutral" style={{ fontSize: '0.7rem' }}>{s.year}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteId(s._id)}
+                      className="btn btn-secondary"
+                      style={{
+                        padding: '5px 10px',
+                        minHeight: 0,
+                        borderRadius: 8,
+                        color: 'var(--danger-color)',
+                        borderColor: 'rgba(239, 68, 68, 0.25)',
+                      }}
+                      aria-label="Delete salary record"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
@@ -379,6 +489,15 @@ export default function Salary() {
               />
             </div>
           </div>
+
+          <PaymentMethodFields
+            method={form.paymentMethod}
+            onMethodChange={(m) => setForm({ ...form, paymentMethod: m })}
+            details={upiDetails}
+            direction="incoming"
+            amount={form.amount ? Number(form.amount) : 0}
+            label="Received Via"
+          />
 
           <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
             <button

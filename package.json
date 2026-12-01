@@ -10,7 +10,9 @@
     "build:apk": "cd frontend-react && npm run build:apk",
     "gen:cert": "node backend/scripts/generate-signing-cert.js",
     "test:signature": "node backend/tests/signature.test.js",
-    "test:rollover": "node backend/tests/rollover.test.js"
+    "test:rollover": "node backend/tests/rollover.test.js",
+    "test:upi": "node backend/tests/upi.test.js",
+    "test:upi:ui": "node frontend-react/tests/upi-ui.test.cjs"
   },
   "keywords": [],
   "author": "",

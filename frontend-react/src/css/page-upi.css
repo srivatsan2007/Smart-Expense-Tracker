@@ -1,0 +1,118 @@
+/* UPI Payment Reference Tracker: uses the RupeeRise theme tokens (green & white, light/dark) */
+
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.01em; }
+
+/* ---- form panel used inside Add Expense / Income / Bill forms ---- */
+.upi-panel {
+  border: 1px solid var(--primary-border);
+  background: var(--primary-light);
+  border-radius: var(--radius-md);
+  padding: 14px 16px 16px;
+  margin-bottom: 16px;
+}
+.upi-panel-title { font-weight: 700; font-size: 0.9rem; color: var(--color-forest); display: flex; align-items: center; gap: 8px; }
+[data-theme="dark"] .upi-panel-title { color: var(--text-color); }
+.upi-panel-title span { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 999px; padding: 1px 8px; }
+.upi-hint { font-size: 0.76rem; color: var(--text-secondary); margin: 6px 0 12px; line-height: 1.45; display: flex; gap: 6px; align-items: flex-start; }
+.upi-hint a { color: var(--primary-color); font-weight: 600; }
+.upi-opt { font-weight: 400; color: var(--text-muted); font-size: 0.74rem; }
+.upi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.upi-error { display: block; color: var(--danger-color); font-size: 0.74rem; margin-top: 4px; }
+.form-control.has-error { border-color: var(--danger-color); }
+.upi-panel .form-group { margin-bottom: 12px; }
+
+.upi-dup-warning {
+  display: flex; gap: 10px; align-items: flex-start;
+  background: var(--warning-light); border: 1px solid var(--warning-border); color: var(--text-color);
+  border-radius: var(--radius-md); padding: 12px 14px; margin: -4px 0 12px;
+}
+.upi-dup-warning > svg { color: var(--warning-color); flex-shrink: 0; margin-top: 2px; }
+.upi-dup-warning strong { font-size: 0.86rem; }
+.upi-dup-warning p { font-size: 0.78rem; color: var(--text-secondary); margin: 4px 0 8px; line-height: 1.45; }
+.upi-dup-btn { font-size: 0.78rem; padding: 6px 12px; min-height: 0; }
+
+.upi-file-chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--card-bg); border: 1px solid var(--card-border); font-size: 0.82rem; max-width: 100%; }
+.upi-file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.upi-file-chip button { background: none; border: none; cursor: pointer; color: var(--text-muted); display: flex; padding: 0; }
+
+.upi-existing dl { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; font-size: 0.86rem; }
+.upi-existing dt { color: var(--text-muted); }
+.upi-existing dd { margin: 0; font-weight: 600; word-break: break-all; }
+
+/* ---- page ---- */
+.upi-tabs { display: inline-flex; background: var(--bg-main); padding: 4px; border-radius: 12px; border: 1px solid var(--border-color); gap: 4px; flex-wrap: wrap; }
+.upi-tab { padding: 7px 14px; border-radius: 9px; border: none; font-size: 0.82rem; font-weight: 600; cursor: pointer; background: transparent; color: var(--color-text); display: inline-flex; gap: 6px; align-items: center; transition: var(--transition); }
+.upi-tab.active { background: var(--color-primary); color: #fff; }
+[data-theme="dark"] .upi-tab.active { color: #0E1712; }
+.upi-tab .count { font-size: 0.7rem; opacity: .85; }
+
+.upi-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+.upi-summary .glass-card { padding: 16px 20px; }
+.upi-summary .label { font-size: 0.74rem; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.upi-summary .value { font-size: 1.45rem; font-weight: 800; margin-top: 4px; }
+.upi-summary .sub { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+
+.upi-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+.upi-filters label { font-size: 0.7rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; display: block; margin-bottom: 3px; }
+.upi-filters .form-control { font-size: 0.82rem; }
+
+.upi-table td, .upi-table th { white-space: nowrap; }
+.upi-table td.wrap { white-space: normal; min-width: 140px; }
+.upi-row { cursor: pointer; }
+.upi-ref { font-size: 0.8rem; }
+.upi-sub { display: block; font-size: 0.72rem; color: var(--text-muted); }
+.amt-out { color: var(--danger-color); font-weight: 700; }
+.amt-in { color: var(--success-color); font-weight: 700; }
+.upi-dir { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin-right: 8px; vertical-align: middle; }
+.upi-dir.out { background: var(--danger-light); color: var(--danger-color); }
+.upi-dir.in { background: var(--success-light); color: var(--success-color); }
+.upi-pager { display: flex; justify-content: space-between; align-items: center; padding: 12px 4px 0; font-size: 0.8rem; color: var(--text-secondary); gap: 10px; flex-wrap: wrap; }
+
+/* mobile cards replace the table */
+.upi-cards { display: none; }
+@media (max-width: 768px) {
+  .upi-table-wrap { display: none; }
+  .upi-cards { display: flex; flex-direction: column; gap: 10px; }
+  .upi-grid { grid-template-columns: 1fr; }
+  .upi-existing dl { grid-template-columns: 100px 1fr; }
+  .upi-drawer { width: 100% !important; }
+}
+.upi-card { border: 1px solid var(--card-border); background: var(--card-bg); border-radius: var(--radius-md); padding: 12px 14px; cursor: pointer; }
+.upi-card:active { background: var(--primary-light); }
+.upi-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.upi-card-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+
+/* ---- detail drawer ---- */
+.upi-drawer-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 2100; animation: fadeIn .2s ease-out; }
+.upi-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 100%; background: var(--card-bg); border-left: 1px solid var(--card-border); z-index: 2101; display: flex; flex-direction: column; box-shadow: -10px 0 30px rgba(0,0,0,.15); animation: upiSlideIn .25s cubic-bezier(.16,1,.3,1); }
+@keyframes upiSlideIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.upi-drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: 1px solid var(--card-border); }
+.upi-drawer-head h3 { margin: 0; font-size: 1.05rem; }
+.upi-drawer-body { padding: 20px 22px; overflow-y: auto; flex: 1; }
+.upi-drawer-foot { padding: 14px 22px; border-top: 1px solid var(--card-border); display: flex; gap: 10px; background: var(--sidebar-hover); }
+.upi-amount-big { font-size: 1.9rem; font-weight: 800; }
+.upi-dl { display: grid; grid-template-columns: 120px 1fr; gap: 10px 12px; font-size: 0.86rem; margin: 16px 0; }
+.upi-dl dt { color: var(--text-muted); }
+.upi-dl dd { margin: 0; font-weight: 600; word-break: break-word; }
+.upi-section { border-top: 1px solid var(--card-border); padding-top: 16px; margin-top: 16px; }
+.upi-section h4 { font-size: 0.82rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); margin-bottom: 10px; }
+.upi-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.upi-thumb { border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--bg-main); position: relative; }
+.upi-thumb button.open { display: block; width: 100%; background: none; border: none; cursor: pointer; padding: 0; }
+.upi-thumb img { width: 100%; height: 90px; object-fit: cover; display: block; }
+.upi-thumb .pdf { height: 90px; display: flex; align-items: center; justify-content: center; color: var(--danger-color); font-weight: 800; }
+.upi-thumb .cap { font-size: 0.68rem; padding: 4px 6px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upi-thumb .del { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.6); color: #fff; border: none; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.upi-preview img { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; border-radius: 8px; }
+.upi-preview iframe { width: 100%; height: 70vh; border: 0; border-radius: 8px; background: #fff; }
+.upi-link-list { max-height: 200px; overflow-y: auto; border: 1px solid var(--card-border); border-radius: 10px; }
+.upi-link-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--card-border); font-size: 0.82rem; }
+.upi-link-item:last-child { border-bottom: none; }
+
+/* ---- reports ---- */
+.upi-bar { height: 8px; border-radius: 999px; background: var(--primary-light); overflow: hidden; min-width: 80px; }
+.upi-bar > div { height: 100%; background: var(--color-primary); border-radius: 999px; }
+.upi-notice { font-size: 0.78rem; color: var(--text-secondary); background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 10px 14px; display: flex; gap: 8px; align-items: flex-start; }
+
+/* modals opened from inside the drawer (receipt preview / confirm) must sit above it */
+.upi-drawer ~ .modal-overlay { z-index: 2200; }
