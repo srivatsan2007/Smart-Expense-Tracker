@@ -6,6 +6,7 @@ const {
   updateSavingsGoal,
   deleteSavingsGoal,
   addContribution,
+  withdrawFromGoal,
   getPassbook,
 } = require('../controllers/savingsController');
 const { protect } = require('../middleware/authMiddleware');
@@ -15,6 +16,7 @@ router.route('/')
   .post(protect, createSavingsGoal);
 
 router.post('/:id/contributions', protect, addContribution);
+router.post('/:id/withdrawals', protect, withdrawFromGoal);
 router.get('/:id/passbook', protect, getPassbook);
 
 router.route('/:id')

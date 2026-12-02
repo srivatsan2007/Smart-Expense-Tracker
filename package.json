@@ -12,7 +12,10 @@
     "test:signature": "node backend/tests/signature.test.js",
     "test:rollover": "node backend/tests/rollover.test.js",
     "test:upi": "node backend/tests/upi.test.js",
-    "test:upi:ui": "node frontend-react/tests/upi-ui.test.cjs"
+    "test:passbook": "node backend/tests/passbook.test.js",
+    "test:withdrawal": "node backend/tests/withdrawal.test.js",
+    "test:upi:ui": "node frontend-react/tests/upi-ui.test.cjs",
+    "test:withdrawal:ui": "node frontend-react/tests/withdraw-ui.test.cjs"
   },
   "keywords": [],
   "author": "",

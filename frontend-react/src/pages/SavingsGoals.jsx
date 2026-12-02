@@ -3,6 +3,8 @@ import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatCard from '../components/StatCard.jsx';
 import Modal from '../components/Modal.jsx';
+import WithdrawMoneyModal from '../components/WithdrawMoneyModal.jsx';
+import SavingsGoalActions from '../components/SavingsGoalActions.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import AnimatedPassbook from '../components/AnimatedPassbook.jsx';
 import { notify } from '../components/Toast.jsx';
@@ -29,8 +31,7 @@ import {
   Heart,
   Briefcase,
   Shield,
-  Coins,
-  BookOpen
+  Coins
 } from '../components/Icons.jsx';
 
 const emptyForm = () => ({
@@ -120,6 +121,10 @@ export default function SavingsGoals() {
   const [deleteId, setDeleteId] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Goal currently open in the shared Withdraw Money dialog (any goal can be set here)
+  const [withdrawGoal, setWithdrawGoal] = useState(null);
+
+  // Withdraw Money modal state
   // Animated Passbook state (all details fetched from backend)
   const [passbookGoal, setPassbookGoal] = useState(null);
   const [passbookData, setPassbookData] = useState(null);
@@ -164,7 +169,7 @@ export default function SavingsGoals() {
     const g = passbookData.goal;
     const entries = (passbookData.entries || []).map((e) => ({
       date: e.date ? new Date(e.date) : null,
-      note: e.note,
+      note: e.type === 'withdrawal' ? `Withdrawal${e.note && e.note !== 'Savings withdrawal' ? ` - ${e.note}` : ''}` : e.note,
       amount: e.amount,
       balanceAfter: e.balanceAfter,
     }));
@@ -828,51 +833,13 @@ export default function SavingsGoals() {
                     )}
                   </div>
 
-                  {/* Card Bottom: Add Contribution & Passbook Actions */}
-                  <div
-                    style={{
-                      paddingTop: 12,
-                      borderTop: '1px solid var(--border-color)',
-                      marginTop: 6,
-                      display: 'flex',
-                      gap: 8
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => openContributionModal(goal)}
-                      style={{
-                        flex: 1,
-                        justifyContent: 'center',
-                        gap: 8,
-                        fontSize: '0.88rem',
-                        padding: '9px 14px',
-                        background: 'var(--bg-main)',
-                        fontWeight: 600
-                      }}
-                    >
-                      <Plus size={16} />
-                      <span>Add Contribution</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => openPassbook(goal)}
-                      title="Open Animated Passbook"
-                      style={{
-                        justifyContent: 'center',
-                        gap: 6,
-                        fontSize: '0.88rem',
-                        padding: '9px 14px',
-                        background: 'var(--bg-main)',
-                        fontWeight: 600
-                      }}
-                    >
-                      <BookOpen size={16} />
-                      <span>Passbook</span>
-                    </button>
-                  </div>
+                  {/* Card Bottom: shared action row (Add Contribution, Withdraw, Passbook) */}
+                  <SavingsGoalActions
+                    goal={goal}
+                    onContribute={openContributionModal}
+                    onWithdraw={setWithdrawGoal}
+                    onPassbook={openPassbook}
+                  />
                 </div>
               );
             })}
@@ -1138,6 +1105,23 @@ export default function SavingsGoals() {
           </form>
         )}
       </Modal>
+
+      {/* Withdraw Money (shared dialog, works for every goal) */}
+      {withdrawGoal && (
+        <WithdrawMoneyModal
+          key={withdrawGoal._id}
+          goal={withdrawGoal}
+          onClose={() => setWithdrawGoal(null)}
+          onWithdrawn={(updated) => {
+            if (updated?._id) {
+              setGoals((prev) => prev.map((g) => (g._id === updated._id ? { ...g, ...updated } : g)));
+            } else {
+              fetchGoals();
+            }
+          }}
+          onGoalsRefreshed={setGoals}
+        />
+      )}
 
       {/* Delete Confirmation Modal */}
       <Modal

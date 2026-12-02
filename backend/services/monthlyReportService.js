@@ -193,6 +193,7 @@ async function buildMonthlyReportData(db, userId, key, { tz = DEFAULT_TZ, now = 
 
   // ---- D. Savings Goals ----
   let totalSavingsContributed = 0;
+  let totalSavingsWithdrawn = 0;
   const savingsGoals = [];
 
   for (const gDoc of goalSnap.docs) {
@@ -204,6 +205,16 @@ async function buildMonthlyReportData(db, userId, key, { tz = DEFAULT_TZ, now = 
 
     const contributedThisMonth = round2(monthContribs.reduce((s, c) => s + (Number(c.amount) || 0), 0));
     totalSavingsContributed += contributedThisMonth;
+
+    // Withdrawals give the money back to the user's available balance (they reverse an earlier
+    // allocation to savings). They are never counted as income.
+    const withdrawnThisMonth = round2(
+      contribSnap.docs
+        .map((c) => c.data())
+        .filter((c) => c.type === 'withdrawal' && (c.monthYear || monthKeyOfDate(c.date, tz)) === key)
+        .reduce((s, c) => s + Math.abs(Number(c.amount) || 0), 0)
+    );
+    totalSavingsWithdrawn += withdrawnThisMonth;
 
     const targetAmount = round2(g.targetAmount);
     const savedSoFar = round2(g.currentAmount);
@@ -218,12 +229,16 @@ async function buildMonthlyReportData(db, userId, key, { tz = DEFAULT_TZ, now = 
       remainingAmount,
       percentAchieved,
       contributedThisMonth,
+      withdrawnThisMonth,
     });
   }
   totalSavingsContributed = round2(totalSavingsContributed);
+  totalSavingsWithdrawn = round2(totalSavingsWithdrawn);
 
   // ---- E. Monthly Financial Summary + Previous Month Comparison ----
-  const remainingBalance = round2(totalIncome - totalExpenses - totalBillsPaid - totalSavingsContributed);
+  const remainingBalance = round2(
+    totalIncome - totalExpenses - totalBillsPaid - totalSavingsContributed + totalSavingsWithdrawn
+  );
   const savingsRate = totalIncome > 0
     ? round2(((totalIncome - totalExpenses) / totalIncome) * 100)
     : null;
@@ -266,6 +281,7 @@ async function buildMonthlyReportData(db, userId, key, { tz = DEFAULT_TZ, now = 
       totalExpenses,
       totalBillsPaid,
       totalSavingsContributed,
+      totalSavingsWithdrawn,
       remainingBalance,
       savingsRate,
       comparison,
@@ -307,6 +323,7 @@ async function buildMonthlyReportData(db, userId, key, { tz = DEFAULT_TZ, now = 
     },
     savings: {
       totalContributed: totalSavingsContributed,
+      totalWithdrawn: totalSavingsWithdrawn,
       goals: savingsGoals,
     },
   };
@@ -365,6 +382,7 @@ function buildMonthlyReportPdfBuffer(report) {
       ['Total Expenses', rs(s.totalExpenses)],
       ['Total Bills Paid', rs(s.totalBillsPaid)],
       ['Savings Contributions', rs(s.totalSavingsContributed)],
+      ...(s.totalSavingsWithdrawn > 0 ? [['Savings Withdrawals', rs(s.totalSavingsWithdrawn)]] : []),
       ['Remaining Balance', rs(s.remainingBalance)],
       ['Monthly Savings Rate', s.savingsRate === null ? 'N/A' : `${s.savingsRate}%`],
     ];
@@ -455,7 +473,7 @@ function buildMonthlyReportPdfBuffer(report) {
         ensureSpace(22);
         const y = doc.y;
         doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0F172A').text(`${g.name} (${g.percentAchieved}%)`, left, y);
-        doc.font('Helvetica').text(`Saved: ${rs(g.savedSoFar)} / ${rs(g.targetAmount)}  |  This month: ${rs(g.contributedThisMonth)}`, left, y, {
+        doc.font('Helvetica').text(`Saved: ${rs(g.savedSoFar)} / ${rs(g.targetAmount)}  |  This month: ${rs(g.contributedThisMonth)}${g.withdrawnThisMonth > 0 ? `  |  Withdrawn: ${rs(g.withdrawnThisMonth)}` : ''}`, left, y, {
           width,
           align: 'right',
         });

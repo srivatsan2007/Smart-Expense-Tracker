@@ -1,5 +1,5 @@
 // Helpers for the savings-goal passbook ledger.
-// Every deposit/adjustment is stored as one entry in:
+// Every deposit/withdrawal/adjustment is stored as one entry in:
 //   savingsGoals/{goalId}/contributions/{entryId}
 // with the running balance after that entry, so the passbook never has to recalculate.
 
@@ -11,10 +11,11 @@ function monthKey(date) {
   return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-function makeEntry({ type, amount, balanceAfter, note, now = new Date(), date = null }) {
+function makeEntry({ type, amount, balanceAfter, note, now = new Date(), date = null, extra = null }) {
   const when = date || now;
   return {
-    type, // 'opening' | 'deposit' | 'adjustment'
+    ...(extra || {}), // optional extra fields (used by withdrawals); the core fields below always win
+    type, // 'opening' | 'deposit' | 'adjustment' | 'withdrawal'
     amount: round2(amount), // signed: positive = money added, negative = money removed
     balanceAfter: round2(balanceAfter),
     note,
@@ -22,6 +23,24 @@ function makeEntry({ type, amount, balanceAfter, note, now = new Date(), date = 
     monthYear: monthKey(when),
     createdAt: now.toISOString(),
   };
+}
+
+// Calendar day in Indian time (IST), e.g. "2026-12-02"
+function istDay(date) {
+  return new Date(date.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+// Turns a "YYYY-MM-DD" day picked by the user into the Date stored on the ledger entry.
+// Today (IST) -> the current moment; an earlier day -> 12:00 noon IST of that day.
+// Returns null for a malformed date, a day that does not exist, or a day in the future.
+function entryDateFromDay(day, now = new Date()) {
+  if (day === undefined || day === null || day === '') return now;
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const noonIst = new Date(`${day}T12:00:00+05:30`);
+  if (Number.isNaN(noonIst.getTime()) || istDay(noonIst) !== day) return null;
+  const today = istDay(now);
+  if (day > today) return null;
+  return day === today ? now : noonIst;
 }
 
 // Oldest first. Opening balance always sorts first when dates tie.
@@ -66,4 +85,4 @@ function ensureLedgerStarted(tx, goalRef, goal, now = new Date()) {
   return patch;
 }
 
-module.exports = { round2, monthKey, makeEntry, sortEntries, ensureLedgerStarted };
+module.exports = { round2, monthKey, istDay, entryDateFromDay, makeEntry, sortEntries, ensureLedgerStarted };

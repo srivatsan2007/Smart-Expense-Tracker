@@ -163,6 +163,10 @@
   border-bottom: 2px solid var(--pb-green);
 }
 .pb-num { text-align: right; }
+/* withdrawals: money taken out of the goal, shown in red with a down arrow */
+.pb-row-wd .pb-particulars { color: #9b2c2c; }
+.pb-num-wd { color: #9b2c2c; font-weight: 700; }
+.pb-wd-mark { margin-right: 4px; font-weight: 700; }
 .pb-particulars { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pb-empty {
   margin-top: 28px;

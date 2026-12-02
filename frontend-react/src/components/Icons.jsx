@@ -575,3 +575,17 @@ export const MoreHorizontal = (props) => (
     <circle cx="5" cy="12" r="1" />
   </Icon>
 );
+
+export const Minus = (props) => (
+  <Icon {...props}>
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+// Circle with a down arrow: money leaving a savings goal
+export const ArrowDownCircle = (props) => (
+  <Icon {...props}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 8v8M8 12l4 4 4-4" />
+  </Icon>
+);

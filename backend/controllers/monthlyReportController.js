@@ -25,6 +25,7 @@ const toSummary = (doc) => {
     totalExpenses: s.totalExpenses || 0,
     totalBillsPaid: s.totalBillsPaid || 0,
     totalSavingsContributed: s.totalSavingsContributed || 0,
+    totalSavingsWithdrawn: s.totalSavingsWithdrawn || 0,
     remainingBalance: s.remainingBalance || 0,
     savingsRate: s.savingsRate ?? null,
   };

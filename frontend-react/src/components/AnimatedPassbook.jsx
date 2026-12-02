@@ -17,7 +17,7 @@ import './AnimatedPassbook.css';
  *   entries={[
  *     { id: '1', date: '2026-09-14', note: 'Opening balance',      amount: 100, balanceAfter: 100 },
  *     { id: '2', date: '2026-10-14', note: 'Monthly contribution', amount: 100, balanceAfter: 200 },
- *   ]}                                  // oldest first; a negative amount = money taken out
+ *   ]}                                  // oldest first; a negative amount = money taken out (type: 'withdrawal' is flagged)
  *   logoUrl="/images/logo.png"          // optional
  *   onClose={() => setOpen(false)}
  *   onDownloadPdf={async () => { ... }} // optional: shows a "Download PDF" button
@@ -306,14 +306,31 @@ export default function AnimatedPassbook({
                       </div>
                     )}
 
-                    {txRows.map((e, i) => (
-                      <div className="pb-line pb-row" style={line(i + offset)} role="row" key={e.id}>
-                        <span>{fmtDate(e.date)}</span>
-                        <span className="pb-particulars" title={e.note}>{e.note}</span>
-                        <span className="pb-num">{money(e.amount)}</span>
-                        <span className="pb-num">{money(e.balanceAfter)}</span>
-                      </div>
-                    ))}
+                    {txRows.map((e, i) => {
+                      const isWithdrawal = e.type === 'withdrawal';
+                      const particulars = isWithdrawal
+                        ? `Withdrawal${e.note && e.note !== 'Savings withdrawal' ? ` - ${e.note}` : ''}`
+                        : e.note;
+                      return (
+                        <div
+                          className={`pb-line pb-row${isWithdrawal ? ' pb-row-wd' : ''}`}
+                          style={line(i + offset)}
+                          role="row"
+                          key={e.id}
+                        >
+                          <span>{fmtDate(e.date)}</span>
+                          <span
+                            className="pb-particulars"
+                            title={isWithdrawal && e.transactionId ? `${particulars} (Txn ${e.transactionId})` : particulars}
+                          >
+                            {isWithdrawal && <span className="pb-wd-mark" aria-hidden="true">&darr;</span>}
+                            {particulars}
+                          </span>
+                          <span className={`pb-num${isWithdrawal ? ' pb-num-wd' : ''}`}>{money(e.amount)}</span>
+                          <span className="pb-num">{money(e.balanceAfter)}</span>
+                        </div>
+                      );
+                    })}
 
                     {entries.length === 0 && (
                       <p className="pb-empty">
