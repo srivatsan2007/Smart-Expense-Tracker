@@ -2,6 +2,7 @@ const { admin } = require('../db');
 const { rolloverUser } = require('../services/monthlyRollover');
 const { currentMonthKey, monthKeyOfDate } = require('../services/monthUtils');
 const upiSvc = require('../services/upi/upiService');
+const { parsePositiveAmount, sanitizeText } = require('../services/financialValidation');
 
 // If a record is dated in a past month it belongs in that month's archive right away
 const archiveIfPastMonth = async (userId, dateValue) => {
@@ -59,16 +60,25 @@ const getExpenses = async (req, res) => {
 const createExpense = async (req, res) => {
   const { amount, category, description, date, paymentMethod, receiptUrl, expenseType, isMonthly } = req.body;
 
+  const validAmount = parsePositiveAmount(amount);
+  if (validAmount === null) {
+    return res.status(400).json({ message: 'Expense amount must be a valid positive number.' });
+  }
+  const cleanCategory = sanitizeText(category, 60);
+  if (!cleanCategory) {
+    return res.status(400).json({ message: 'Category is required.' });
+  }
+
   try {
     const db = admin.firestore();
     const resolvedType = expenseType || (isMonthly ? 'monthly' : 'daily');
     const expenseData = {
       user: req.user.id,
-      amount: Number(amount),
-      category,
-      description: description || '',
+      amount: validAmount,
+      category: cleanCategory,
+      description: sanitizeText(description, 500),
       date: date || Date.now(),
-      paymentMethod: paymentMethod || 'UPI',
+      paymentMethod: sanitizeText(paymentMethod, 40) || 'UPI',
       receiptUrl: receiptUrl || null,
       expenseType: resolvedType, // 'daily' or 'monthly'
       isMonthly: resolvedType === 'monthly',
@@ -97,7 +107,8 @@ const createExpense = async (req, res) => {
     res.status(201).json({ _id: docRef.id, ...expenseData, ...(archivedMonth && { archivedMonth }) });
   } catch (error) {
     if (error instanceof upiSvc.UpiError) return sendUpiError(res, error);
-    res.status(500).json({ message: error.message });
+    console.error('createExpense error:', error.message);
+    res.status(500).json({ message: 'Unable to create expense.' });
   }
 };
 
@@ -120,9 +131,15 @@ const updateExpense = async (req, res) => {
       const updateData = {
         updatedAt: new Date().toISOString()
       };
-      if (amount !== undefined) updateData.amount = Number(amount);
-      if (category !== undefined) updateData.category = category;
-      if (description !== undefined) updateData.description = description;
+      if (amount !== undefined) {
+        const validAmount = parsePositiveAmount(amount);
+        if (validAmount === null) {
+          return res.status(400).json({ message: 'Expense amount must be a valid positive number.' });
+        }
+        updateData.amount = validAmount;
+      }
+      if (category !== undefined) updateData.category = sanitizeText(category, 60);
+      if (description !== undefined) updateData.description = sanitizeText(description, 500);
       if (date !== undefined) updateData.date = date;
       if (paymentMethod !== undefined) updateData.paymentMethod = paymentMethod;
       if (receiptUrl !== undefined) updateData.receiptUrl = receiptUrl;
@@ -171,7 +188,8 @@ const updateExpense = async (req, res) => {
     }
   } catch (error) {
     if (error instanceof upiSvc.UpiError) return sendUpiError(res, error);
-    res.status(500).json({ message: error.message });
+    console.error('updateExpense error:', error.message);
+    res.status(500).json({ message: 'Unable to update expense.' });
   }
 };
 
@@ -200,7 +218,8 @@ const deleteExpense = async (req, res) => {
       res.status(404).json({ message: 'Expense not found' });
     }
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('deleteExpense error:', error.message);
+    res.status(500).json({ message: 'Unable to delete expense.' });
   }
 };
 

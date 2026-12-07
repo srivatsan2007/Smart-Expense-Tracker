@@ -1,11 +1,12 @@
 const multer = require('multer');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const tesseract = require('tesseract.js');
 
-const RECEIPTS_DIR = path.join(__dirname, '..', 'uploads', 'receipts');
+const RECEIPTS_DIR = path.join(os.tmpdir(), 'rupeerise_ocr_uploads');
 
-// Ensure upload directory exists (important on fresh clones / Render ephemeral disk)
+// Ensure temporary OCR directory exists (never inside a publicly served folder)
 fs.mkdirSync(RECEIPTS_DIR, { recursive: true });
 
 const storage = multer.diskStorage({
@@ -15,7 +16,7 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
-    cb(null, `${req.user.id}-${Date.now()}${ext}`);
+    cb(null, `${req.user.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
   },
 });
 
@@ -25,12 +26,33 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     const allowedExt = /\.(jpe?g|png|webp|bmp)$/i;
     const allowedMime = /^image\/(jpeg|jpg|png|webp|bmp)$/i;
-    if (allowedMime.test(file.mimetype) || allowedExt.test(file.originalname || '')) {
+    if (allowedMime.test(file.mimetype || '') && allowedExt.test(file.originalname || '')) {
       return cb(null, true);
     }
-    return cb(new Error('Only image files (JPG, JPEG, PNG, WEBP) are supported'));
+    return cb(new Error('Only valid image files (JPG, JPEG, PNG, WEBP, BMP) are supported'));
   },
 });
+
+function hasValidImageMagicBytes(filePath) {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, buf, 0, 12, 0);
+    fs.closeSync(fd);
+    if (bytesRead < 3) return false;
+    // JPEG: FF D8 FF
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
+    if (bytesRead >= 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return true;
+    // WEBP: RIFF....WEBP
+    if (bytesRead >= 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return true;
+    // BMP: BM
+    if (buf[0] === 0x42 && buf[1] === 0x4d) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 const MONTHS_MAP = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
@@ -185,6 +207,9 @@ const scanReceipt = async (req, res) => {
 
   const imagePath = req.file.path;
   try {
+    if (!hasValidImageMagicBytes(imagePath)) {
+      return res.status(400).json({ success: false, message: 'Uploaded file is not a valid image.' });
+    }
     const { data: { text } } = await tesseract.recognize(imagePath, 'eng');
     const cleanText = String(text || '').trim();
 

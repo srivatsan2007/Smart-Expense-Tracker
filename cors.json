@@ -1,6 +1,10 @@
 [
   {
-    "origin": ["*"],
+    "origin": [
+      "https://smart-expense-tracker-27pg.onrender.com",
+      "capacitor://localhost",
+      "https://localhost"
+    ],
     "method": ["GET", "PUT", "POST", "DELETE", "OPTIONS"],
     "maxAgeSeconds": 3600
   }

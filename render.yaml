@@ -14,3 +14,7 @@ services:
         sync: false
       - key: SIGN_CERT_PEM      # paste the value printed by `npm run gen:cert`
         sync: false
+      - key: FIREBASE_WEB_API_KEY
+        sync: false
+      - key: CRON_SECRET
+        sync: false

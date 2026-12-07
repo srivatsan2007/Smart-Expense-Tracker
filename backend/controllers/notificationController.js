@@ -29,6 +29,10 @@ const subscribe = async (req, res) => {
     // Hash endpoint to create a deterministic, unique document ID per device subscription
     const endpointHash = crypto.createHash('sha256').update(subscription.endpoint).digest('hex');
     const subRef = db.collection('pushSubscriptions').doc(endpointHash);
+    const existingSub = await subRef.get();
+    if (existingSub.exists && existingSub.data().user !== req.user.id) {
+      return res.status(403).json({ message: 'Not authorized to modify this push subscription.' });
+    }
 
     const subData = {
       user: req.user.id,
@@ -208,11 +212,30 @@ const sendTestNotification = async (req, res) => {
 // @access  Private
 const triggerCron = async (req, res) => {
   try {
+    const cronSecret = process.env.CRON_SECRET;
+    const providedSecret = String(req.headers['x-cron-secret'] || '');
+    let authorized = false;
+
+    if (cronSecret && providedSecret.length === cronSecret.length) {
+      authorized = crypto.timingSafeEqual(Buffer.from(providedSecret), Buffer.from(cronSecret));
+    }
+
+    if (!authorized) {
+      const userDoc = await admin.firestore().collection('users').doc(req.user.id).get();
+      if (userDoc.exists && userDoc.data().role === 'admin') {
+        authorized = true;
+      }
+    }
+
+    if (!authorized) {
+      return res.status(403).json({ message: 'Forbidden: admin or cron secret required.' });
+    }
+
     const result = await checkAndDispatchReminders();
     res.json({ success: true, result });
   } catch (error) {
     console.error('Error triggering cron:', error);
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ message: 'Unable to trigger reminder check.' });
   }
 };
 

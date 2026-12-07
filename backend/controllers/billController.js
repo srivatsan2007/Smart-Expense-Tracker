@@ -1,5 +1,6 @@
 const { admin } = require('../db');
 const upiSvc = require('../services/upi/upiService');
+const { parsePositiveAmount, sanitizeText } = require('../services/financialValidation');
 
 // @desc    Get all bills for a user
 // @route   GET /api/bills
@@ -29,22 +30,26 @@ const getBills = async (req, res) => {
 const addBill = async (req, res) => {
   try {
     const { billName, amount, dueDate, category, recurring, notes } = req.body;
-    
-    if (!billName || !amount || !dueDate) {
-      return res.status(400).json({ message: 'Please provide all required fields' });
+    const validAmount = parsePositiveAmount(amount);
+    if (!billName || !String(billName).trim() || validAmount === null || !dueDate) {
+      return res.status(400).json({ message: 'Valid bill name, positive amount, and due date are required' });
+    }
+    const parsedDue = new Date(dueDate);
+    if (Number.isNaN(parsedDue.getTime())) {
+      return res.status(400).json({ message: 'Invalid due date' });
     }
 
     const db = admin.firestore();
     
     const newBill = {
       user: req.user.id,
-      billName: billName.trim(),
-      amount: Number(amount),
-      dueDate: new Date(dueDate).toISOString(),
-      category: category || 'Utilities',
+      billName: sanitizeText(billName, 120),
+      amount: validAmount,
+      dueDate: parsedDue.toISOString(),
+      category: sanitizeText(category, 60) || 'Utilities',
       recurring: recurring || 'none', // none, weekly, monthly, yearly
       status: 'pending', // pending, paid
-      notes: notes || '',
+      notes: sanitizeText(notes, 500),
       createdAt: new Date().toISOString()
     };
 
@@ -66,71 +71,88 @@ const markAsPaid = async (req, res) => {
   try {
     const db = admin.firestore();
     const billRef = db.collection('bills').doc(req.params.id);
-    const doc = await billRef.get();
-
-    if (!doc.exists) {
-      return res.status(404).json({ message: 'Bill not found' });
-    }
-
-    if (doc.data().user !== req.user.id) {
-      return res.status(401).json({ message: 'User not authorized' });
-    }
-
-    const billData = doc.data();
-
-    // Prevent duplicate payment executions
-    if (billData.status === 'paid') {
-      return res.status(400).json({ message: 'This bill is already marked as paid' });
-    }
 
     const paymentDate = req.body.paidDate ? new Date(req.body.paidDate).toISOString() : new Date().toISOString();
-    const paymentMethod = req.body.paymentMethod || 'UPI';
-    const paymentReference = req.body.paymentReference || '';
+    const paymentMethod = sanitizeText(req.body.paymentMethod, 40) || 'UPI';
+    const paymentReference = sanitizeText(req.body.paymentReference, 100);
     const shouldCreateExpense = req.body.createExpense !== false;
+    const hasUpi = paymentMethod === 'UPI' && Boolean(req.body.upi);
 
-    let linkedExpenseId = null;
+    let billData;
     let upiTransactionId = null;
+    let linkedExpenseId = null;
 
-    // Create linked expense record so that this payment is automatically reflected in spending history
-    if (shouldCreateExpense) {
-      const expenseDoc = {
-        user: req.user.id,
-        amount: Number(billData.amount),
-        category: billData.category || 'Utilities',
-        description: req.body.description || `Bill Payment: ${billData.billName}`,
-        date: paymentDate,
-        paymentMethod,
-        billId: billRef.id,
-        isBillPayment: true,
-        createdAt: new Date().toISOString()
-      };
+    if (hasUpi) {
+      // Pre-check bill state, create UPI (+ linked expense) first so a 409 duplicate reference leaves bill pending
+      const preDoc = await billRef.get();
+      if (!preDoc.exists) return res.status(404).json({ message: 'Bill not found' });
+      billData = preDoc.data();
+      if (billData.user !== req.user.id) return res.status(401).json({ message: 'User not authorized' });
+      if (billData.status === 'paid') return res.status(400).json({ message: 'This bill is already marked as paid' });
 
-      if (paymentMethod === 'UPI' && req.body.upi) {
-        // Expense + UPI reference saved together; a duplicate reference stops the payment being recorded
+      if (shouldCreateExpense) {
+        const expenseDoc = {
+          user: req.user.id,
+          amount: Number(billData.amount),
+          category: billData.category || 'Utilities',
+          description: sanitizeText(req.body.description, 500) || `Bill Payment: ${billData.billName}`,
+          date: paymentDate,
+          paymentMethod,
+          billId: billRef.id,
+          isBillPayment: true,
+          createdAt: new Date().toISOString(),
+        };
         const input = upiSvc.upiInputFor(req.body.upi, { direction: 'outgoing', amount: expenseDoc.amount, defaultAt: paymentDate });
         const { id: upiId, data } = await upiSvc.createUpi(db, req.user.id, input, { createLinked: { type: 'expense', data: expenseDoc } });
-        linkedExpenseId = data.linkedId;
         upiTransactionId = upiId;
+        linkedExpenseId = data.linkedId;
       } else {
-        const expRef = await db.collection('expenses').add(expenseDoc);
-        linkedExpenseId = expRef.id;
+        const input = upiSvc.upiInputFor(req.body.upi, { direction: 'outgoing', amount: Number(billData.amount), defaultAt: paymentDate });
+        const standalone = await upiSvc.createUpi(db, req.user.id, { category: billData.category || '', ...input }, {});
+        upiTransactionId = standalone.id;
       }
-    } else if (paymentMethod === 'UPI' && req.body.upi) {
-      // No expense requested: still keep the UPI reference as a standalone record
-      const input = upiSvc.upiInputFor(req.body.upi, { direction: 'outgoing', amount: Number(billData.amount), defaultAt: paymentDate });
-      const standalone = await upiSvc.createUpi(db, req.user.id, { category: billData.category || '', ...input }, {});
-      upiTransactionId = standalone.id;
     }
 
-    // Update current bill to paid
-    await billRef.update({
-      status: 'paid',
-      paidDate: paymentDate,
-      paymentMethod,
-      paymentReference,
-      expenseId: linkedExpenseId,
-      updatedAt: new Date().toISOString()
+    // Atomically mark bill paid (and create expense for non-UPI payments) inside a transaction
+    const txResult = await db.runTransaction(async (tx) => {
+      const doc = await tx.get(billRef);
+      if (!doc.exists) return { errorStatus: 404, message: 'Bill not found' };
+      const current = doc.data();
+      if (current.user !== req.user.id) return { errorStatus: 401, message: 'User not authorized' };
+      if (current.status === 'paid') return { errorStatus: 400, message: 'This bill is already marked as paid' };
+
+      if (!hasUpi && shouldCreateExpense) {
+        const expRef = db.collection('expenses').doc();
+        linkedExpenseId = expRef.id;
+        tx.set(expRef, {
+          user: req.user.id,
+          amount: Number(current.amount),
+          category: current.category || 'Utilities',
+          description: sanitizeText(req.body.description, 500) || `Bill Payment: ${current.billName}`,
+          date: paymentDate,
+          paymentMethod,
+          billId: billRef.id,
+          isBillPayment: true,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      tx.update(billRef, {
+        status: 'paid',
+        paidDate: paymentDate,
+        paymentMethod,
+        paymentReference,
+        expenseId: linkedExpenseId,
+        updatedAt: new Date().toISOString(),
+      });
+
+      return { billData: current };
     });
+
+    if (txResult.errorStatus) {
+      return res.status(txResult.errorStatus).json({ message: txResult.message });
+    }
+    billData = txResult.billData;
 
     // Handle recurring: Create the next bill instance automatically if not already created
     if (billData.recurring && billData.recurring !== 'none') {
@@ -258,7 +280,7 @@ const updateBill = async (req, res) => {
     }
 
     if (doc.data().user !== req.user.id) {
-      return res.status(401).json({ message: 'User not authorized' });
+      return res.status(403).json({ message: 'User not authorized' });
     }
 
     const { billName, amount, dueDate, category, recurring, notes } = req.body;
@@ -266,8 +288,14 @@ const updateBill = async (req, res) => {
     const updateData = {
       updatedAt: new Date().toISOString()
     };
-    if (billName !== undefined) updateData.billName = billName.trim();
-    if (amount !== undefined) updateData.amount = Number(amount);
+    if (billName !== undefined) updateData.billName = sanitizeText(billName, 120);
+    if (amount !== undefined) {
+      const validAmount = parsePositiveAmount(amount);
+      if (validAmount === null) {
+        return res.status(400).json({ message: 'Bill amount must be a valid positive number.' });
+      }
+      updateData.amount = validAmount;
+    }
     if (dueDate !== undefined) updateData.dueDate = new Date(dueDate).toISOString();
     if (category !== undefined) updateData.category = category;
     if (recurring !== undefined) updateData.recurring = recurring;
@@ -296,13 +324,14 @@ const deleteBill = async (req, res) => {
     }
 
     if (doc.data().user !== req.user.id) {
-      return res.status(401).json({ message: 'User not authorized' });
+      return res.status(403).json({ message: 'User not authorized' });
     }
 
     await billRef.delete();
     res.json({ message: 'Bill removed' });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('deleteBill error:', error.message);
+    res.status(500).json({ message: 'Unable to delete bill.' });
   }
 };
 

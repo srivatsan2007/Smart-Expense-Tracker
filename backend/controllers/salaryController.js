@@ -3,6 +3,7 @@ const { rolloverUser } = require('../services/monthlyRollover');
 const { currentMonthKey, monthKeyOfSalary } = require('../services/monthUtils');
 const upiSvc = require('../services/upi/upiService');
 const { isValidPaymentMethod } = require('../services/upi/validation');
+const { parsePositiveAmount, sanitizeText } = require('../services/financialValidation');
 
 // If a salary is recorded for a past month it belongs in that month's archive right away
 const archiveIfPastMonth = async (userId, record) => {
@@ -55,13 +56,23 @@ const getSalaries = async (req, res) => {
 const createSalary = async (req, res) => {
   const { amount, month, year, paymentMethod } = req.body;
 
+  const validAmount = parsePositiveAmount(amount);
+  if (validAmount === null) {
+    return res.status(400).json({ message: 'Salary amount must be a valid positive number.' });
+  }
+  const cleanMonth = sanitizeText(month, 20);
+  const parsedYear = Number(year);
+  if (!cleanMonth || !Number.isInteger(parsedYear) || parsedYear < 1970 || parsedYear > 2100) {
+    return res.status(400).json({ message: 'Valid month and year are required.' });
+  }
+
   try {
     const db = admin.firestore();
     const salaryData = {
       user: req.user.id,
-      amount: Number(amount),
-      month,
-      year
+      amount: validAmount,
+      month: cleanMonth,
+      year: parsedYear
     };
 
     // Optional payment method (additive field). Without it the document is exactly what it always was.
@@ -116,13 +127,25 @@ const updateSalary = async (req, res) => {
 
     if (doc.exists) {
       if (doc.data().user !== req.user.id) {
-        return res.status(401).json({ message: 'Not authorized to update this salary' });
+        return res.status(403).json({ message: 'Not authorized to update this salary' });
       }
 
       const updateData = {};
-      if (amount !== undefined) updateData.amount = amount;
-      if (month !== undefined) updateData.month = month;
-      if (year !== undefined) updateData.year = year;
+      if (amount !== undefined) {
+        const validAmount = parsePositiveAmount(amount);
+        if (validAmount === null) {
+          return res.status(400).json({ message: 'Salary amount must be a valid positive number.' });
+        }
+        updateData.amount = validAmount;
+      }
+      if (month !== undefined) updateData.month = sanitizeText(month, 20);
+      if (year !== undefined) {
+        const parsedYear = Number(year);
+        if (!Number.isInteger(parsedYear) || parsedYear < 1970 || parsedYear > 2100) {
+          return res.status(400).json({ message: 'Valid year is required.' });
+        }
+        updateData.year = parsedYear;
+      }
 
       await salaryRef.update(updateData);
       if (updateData.amount !== undefined && doc.data().upiTransactionId) {
@@ -138,7 +161,8 @@ const updateSalary = async (req, res) => {
       res.status(404).json({ message: 'Salary not found' });
     }
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('salaryController error:', error.message);
+    res.status(500).json({ message: 'Unable to process salary request.' });
   }
 };
 
@@ -153,7 +177,7 @@ const deleteSalary = async (req, res) => {
 
     if (doc.exists) {
       if (doc.data().user !== req.user.id) {
-        return res.status(401).json({ message: 'Not authorized to delete this salary' });
+        return res.status(403).json({ message: 'Not authorized to delete this salary' });
       }
       const upiLinked = doc.data().upiTransactionId;
       await salaryRef.delete();
@@ -166,7 +190,8 @@ const deleteSalary = async (req, res) => {
       res.status(404).json({ message: 'Salary not found' });
     }
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('salaryController error:', error.message);
+    res.status(500).json({ message: 'Unable to process salary request.' });
   }
 };
 

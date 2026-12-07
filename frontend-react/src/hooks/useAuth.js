@@ -40,9 +40,25 @@ export function logoutUser(navigate) {
     localStorage.removeItem('rr_local_reminders');
     localStorage.removeItem('rr_notif_prefs');
     localStorage.removeItem('user');
+    localStorage.removeItem('remembered_account');
+    try {
+      Object.keys(localStorage).forEach((k) => {
+        if (k.startsWith('rr_prefs_')) localStorage.removeItem(k);
+      });
+    } catch {
+      // ignore storage iteration issues
+    }
     if (navigate) navigate('/login');
     else window.location.href = '/login';
   }).catch((error) => console.error('Sign out error', error));
+}
+
+export async function requestPasswordReset(email) {
+  const cleanEmail = String(email || '').trim();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
+  await firebase.auth().sendPasswordResetEmail(cleanEmail);
 }
 
 // React version of checkAuth(): redirect to login if signed out, keep the token fresh.
@@ -73,46 +89,61 @@ const authConfig = async () => {
   return { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } };
 };
 
-// Returns user profile on success
+// Returns user profile on success; enforces server-side 5-attempts/day lockout
 export async function loginUser(loginId, password) {
+  const res = await fetch(`${AUTH_API}/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginId, password }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+
+  if (res.ok && data.customToken) {
+    const credential = await firebase.auth().signInWithCustomToken(data.customToken);
+    const token = await credential.user.getIdToken();
+    localStorage.setItem('token', token);
+    const profile = data.profile || {
+      _id: credential.user.uid,
+      name: credential.user.displayName || credential.user.email?.split('@')[0] || 'User',
+      email: credential.user.email,
+      role: 'user',
+    };
+    localStorage.setItem('user', JSON.stringify(profile));
+    localStorage.setItem('remembered_account', JSON.stringify({
+      email: profile.email || credential.user.email,
+      name: profile.name || credential.user.displayName || 'User',
+      loginId,
+      lastActive: new Date().toISOString(),
+    }));
+    return profile;
+  }
+
+  // Only fall back to direct client SDK if server login verification is unconfigured (503)
+  if (res.status !== 503 || data.code !== 'AUTH_NOT_CONFIGURED') {
+    const err = new Error(data.message || 'Invalid credentials');
+    if (typeof data.remainingAttempts === 'number') err.remainingAttempts = data.remainingAttempts;
+    if (typeof data.locked === 'boolean') err.locked = data.locked;
+    throw err;
+  }
+
   let emails = [loginId];
   if (!loginId.includes('@')) {
-    // 1. First check if we have a saved remembered account with this mobile number
-    const savedAccountStr = localStorage.getItem('remembered_account');
-    let foundEmail = null;
-    if (savedAccountStr) {
-      try {
-        const saved = JSON.parse(savedAccountStr);
-        if (saved.loginId === loginId && saved.email) {
-          foundEmail = saved.email;
-        }
-      } catch (e) {}
-    }
-
-    if (foundEmail) {
-      emails = [foundEmail];
+    const emailRes = await fetch(`${AUTH_API}/get-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ loginId }),
+    });
+    const emailData = await emailRes.json().catch(() => ({}));
+    if (emailRes.ok && (emailData.emails || emailData.email)) {
+      emails = emailData.emails || [emailData.email];
     } else {
-      try {
-        const res = await fetch(`${AUTH_API}/get-email`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ loginId }),
-        });
-        const data = await res.json();
-        if (res.ok && (data.emails || data.email)) {
-          emails = data.emails || [data.email];
-        } else if (!res.ok) {
-          throw new Error(data.message || 'Mobile number not found');
-        }
-      } catch (err) {
-        if (!foundEmail) {
-          throw err;
-        }
-      }
+      throw new Error(emailData.message || 'Mobile number not found');
     }
   }
 
-  let credential = null, lastError = null;
+  let credential = null;
+  let lastError = null;
   for (const email of emails) {
     try {
       credential = await firebase.auth().signInWithEmailAndPassword(email, password);
@@ -127,13 +158,10 @@ export async function loginUser(loginId, password) {
   localStorage.setItem('token', token);
 
   let profile = null;
-  // Attempt to fetch profile from backend API; if backend is offline, gracefully fallback to user details
   try {
     const config = await authConfig();
-    const res = await fetch(`${AUTH_API}/profile`, config);
-    if (res.ok) {
-      profile = await res.json();
-    }
+    const profRes = await fetch(`${AUTH_API}/profile`, config);
+    if (profRes.ok) profile = await profRes.json();
   } catch (backendErr) {
     console.warn('Backend server unreachable during login, using direct Firebase profile:', backendErr);
   }
@@ -143,7 +171,7 @@ export async function loginUser(loginId, password) {
       _id: credential.user.uid,
       name: credential.user.displayName || credential.user.email?.split('@')[0] || 'User',
       email: credential.user.email,
-      role: 'user'
+      role: 'user',
     };
   }
 
@@ -151,8 +179,8 @@ export async function loginUser(loginId, password) {
   localStorage.setItem('remembered_account', JSON.stringify({
     email: profile.email || credential.user.email,
     name: profile.name || credential.user.displayName || 'User',
-    loginId: loginId,
-    lastActive: new Date().toISOString()
+    loginId,
+    lastActive: new Date().toISOString(),
   }));
 
   return profile;

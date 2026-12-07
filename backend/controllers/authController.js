@@ -1,48 +1,208 @@
+'use strict';
+
+const crypto = require('crypto');
 const { admin } = require('../db');
+const { sanitizeText } = require('../services/financialValidation');
+
+const MAX_DAILY_LOGIN_ATTEMPTS = 5;
+const LOGIN_ATTEMPTS_COLLECTION = 'loginAttempts';
+
+// Test/DI hooks so unit tests can run with a fake Firestore and mock password verifier
+let deps = { db: null, auth: null, verifyPassword: null };
+const getDb = () => deps.db || admin.firestore();
+const getAuth = () => deps.auth || admin.auth();
+const __setDeps = (d) => {
+  deps = { ...deps, ...d };
+};
+
+const getIstDayKey = (now = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+
+const attemptDocId = (normalizedLoginId) =>
+  crypto.createHash('sha256').update(normalizedLoginId).digest('hex');
+
+async function verifyFirebasePassword(email, password) {
+  if (deps.verifyPassword) {
+    return deps.verifyPassword(email, password);
+  }
+  const apiKey = process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY;
+  if (!apiKey) {
+    const err = new Error('FIREBASE_WEB_API_KEY is not configured on the server.');
+    err.code = 'AUTH_NOT_CONFIGURED';
+    throw err;
+  }
+
+  const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || 'INVALID_LOGIN_CREDENTIALS';
+    const err = new Error(msg);
+    err.code = msg;
+    throw err;
+  }
+  return data;
+}
 
 // @desc    Sync user after Firebase client registration
 // @route   POST /api/auth/register
-// @access  Public
+// @access  Private (requires valid Firebase ID token)
 const registerUser = async (req, res) => {
-  const { name, email, mobileNumber, uid } = req.body;
-  const role = 'user';
+  const uid = req.user.id;
+  const email = req.user.email || sanitizeText(req.body?.email, 160);
+  const name = sanitizeText(req.body?.name, 100) || (email ? email.split('@')[0] : 'User');
+  const mobileNumber = sanitizeText(req.body?.mobileNumber, 20);
+  const role = 'user'; // Never accept role from client body
 
-  // Note: With Firebase, the actual registration (password) happens on the frontend using Client SDK.
-  // This endpoint is just to sync the user profile to Firestore after successful frontend registration.
   try {
-    const db = admin.firestore();
-    if (!uid) {
-      return res.status(400).json({ message: 'UID from Firebase Auth is required' });
-    }
-
-    await db.collection('users').doc(uid).set({
-      name,
-      email,
-      mobileNumber,
-      role
-    });
+    const db = getDb();
+    await db.collection('users').doc(uid).set(
+      {
+        name,
+        email,
+        mobileNumber,
+        role,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
 
     res.status(201).json({
       _id: uid,
       name,
       email,
       mobileNumber,
-      role
+      role,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('registerUser error:', error.message);
+    res.status(500).json({ message: 'Unable to complete registration.' });
   }
 };
 
-// @desc    Auth user & get token (Deprecated on backend)
+// @desc    Server-enforced login with 5-attempts-per-day lockout
 // @route   POST /api/auth/login
 // @access  Public
 const loginUser = async (req, res) => {
-  // With Firebase, login MUST happen on the frontend using the Client SDK.
-  // The frontend will then get an ID token and send it in the Authorization header.
-  res.status(400).json({ 
-    message: 'Login is handled by Firebase Client SDK on the frontend. Please use Firebase Auth on the client to get an ID token.' 
-  });
+  try {
+    const rawLoginId = sanitizeText(req.body?.loginId, 160);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!rawLoginId || !password) {
+      return res.status(400).json({ message: 'Email/mobile number and password are required.' });
+    }
+
+    const db = getDb();
+    const todayKey = getIstDayKey();
+    const normalizedKey = rawLoginId.toLowerCase();
+    const attemptRef = db.collection(LOGIN_ATTEMPTS_COLLECTION).doc(attemptDocId(normalizedKey));
+
+    // 1. Atomically check if already locked out for today
+    const preCheck = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(attemptRef);
+      const data = snap.exists ? snap.data() : null;
+      const currentCount = data && data.dateKey === todayKey ? Number(data.attempts) || 0 : 0;
+      if (currentCount >= MAX_DAILY_LOGIN_ATTEMPTS) {
+        return { locked: true, attempts: currentCount };
+      }
+      return { locked: false, attempts: currentCount };
+    });
+
+    if (preCheck.locked) {
+      return res.status(429).json({
+        locked: true,
+        remainingAttempts: 0,
+        message: 'Daily login limit (5 failed attempts) reached. Please try again tomorrow or reset your password.',
+      });
+    }
+
+    // 2. Resolve email(s) if user entered a mobile number
+    let emails = [rawLoginId];
+    if (!rawLoginId.includes('@')) {
+      const snap = await db.collection('users').where('mobileNumber', '==', rawLoginId).get();
+      emails = snap.empty ? [] : snap.docs.map((d) => d.data().email).filter(Boolean);
+    }
+
+    // 3. Verify credentials against Firebase Auth
+    let authResult = null;
+    let lastError = null;
+    for (const email of emails) {
+      try {
+        authResult = await verifyFirebasePassword(email, password);
+        break;
+      } catch (err) {
+        if (err.code === 'AUTH_NOT_CONFIGURED') {
+          return res.status(503).json({
+            code: 'AUTH_NOT_CONFIGURED',
+            message: 'Server login verification is not configured.',
+          });
+        }
+        lastError = err;
+      }
+    }
+
+    // 4. Failed login -> atomically increment daily counter
+    if (!authResult) {
+      const failOutcome = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(attemptRef);
+        const data = snap.exists ? snap.data() : null;
+        const prevCount = data && data.dateKey === todayKey ? Number(data.attempts) || 0 : 0;
+        const nextCount = prevCount + 1;
+        tx.set(attemptRef, {
+          dateKey: todayKey,
+          attempts: nextCount,
+          updatedAt: new Date().toISOString(),
+        });
+        const remaining = Math.max(0, MAX_DAILY_LOGIN_ATTEMPTS - nextCount);
+        return { nextCount, remaining, locked: remaining === 0 };
+      });
+
+      const status = failOutcome.locked ? 429 : 401;
+      const msg = failOutcome.locked
+        ? 'Daily login limit (5 failed attempts) reached. Account locked for today. Please reset your password or try again tomorrow.'
+        : `Invalid credentials. ${failOutcome.remaining} attempt${failOutcome.remaining === 1 ? '' : 's'} remaining today.`;
+
+      return res.status(status).json({
+        message: msg,
+        remainingAttempts: failOutcome.remaining,
+        locked: failOutcome.locked,
+        code: lastError?.code || 'INVALID_CREDENTIALS',
+      });
+    }
+
+    // 5. Success -> reset daily failed counter and issue customToken for client SDK sync
+    await attemptRef.set({
+      dateKey: todayKey,
+      attempts: 0,
+      updatedAt: new Date().toISOString(),
+    });
+
+    const uid = authResult.localId;
+    const customToken = await getAuth().createCustomToken(uid);
+    const userDoc = await db.collection('users').doc(uid).get();
+    const profile = userDoc.exists
+      ? { _id: userDoc.id, ...userDoc.data() }
+      : { _id: uid, email: authResult.email, role: 'user' };
+
+    return res.json({
+      customToken,
+      idToken: authResult.idToken,
+      profile,
+    });
+  } catch (error) {
+    console.error('loginUser error:', error.message);
+    return res.status(500).json({ message: 'Unable to process login request.' });
+  }
 };
 
 // @desc    Get user profile
@@ -50,51 +210,52 @@ const loginUser = async (req, res) => {
 // @access  Private
 const getUserProfile = async (req, res) => {
   try {
-    const db = admin.firestore();
+    const db = getDb();
     const doc = await db.collection('users').doc(req.user.id).get();
 
     if (doc.exists) {
       res.json({
         _id: doc.id,
-        ...doc.data()
+        ...doc.data(),
       });
     } else {
-      // Fallback if not in Firestore but in Auth
       res.json({
         _id: req.user.id,
-        email: req.user.email
+        email: req.user.email,
       });
     }
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('getUserProfile error:', error.message);
+    res.status(500).json({ message: 'Unable to fetch user profile.' });
   }
 };
 
 // @desc    Get email by mobile number (Helper for login)
 // @route   POST /api/auth/get-email
-// @access  Public
+// @access  Public (rate-limited)
 const getEmailByMobile = async (req, res) => {
   try {
-    const { loginId } = req.body;
+    const loginId = sanitizeText(req.body?.loginId, 20);
     if (!loginId) {
       return res.status(400).json({ message: 'Mobile number is required' });
     }
 
-    const db = admin.firestore();
+    const db = getDb();
     const snapshot = await db.collection('users').where('mobileNumber', '==', loginId).get();
-    
+
     if (snapshot.empty) {
       return res.status(404).json({ message: 'No account found with this mobile number' });
     }
 
     const emails = [];
-    snapshot.forEach(doc => {
-      emails.push(doc.data().email);
+    snapshot.forEach((doc) => {
+      if (doc.data().email) emails.push(doc.data().email);
     });
-    
+
     res.json({ emails });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('getEmailByMobile error:', error.message);
+    res.status(500).json({ message: 'Unable to look up account.' });
   }
 };
 
@@ -103,26 +264,43 @@ const getEmailByMobile = async (req, res) => {
 // @access  Private
 const updateUserProfile = async (req, res) => {
   try {
-    const { name, mobileNumber } = req.body;
-    const db = admin.firestore();
-    const userRef = db.collection('users').doc(req.user.id);
-    
-    // We only allow updating name and mobile number. Email is tied to Firebase Auth.
-    await userRef.update({
-      name,
-      mobileNumber
-    });
+    const name = sanitizeText(req.body?.name, 100);
+    const mobileNumber = sanitizeText(req.body?.mobileNumber, 20);
+    if (!name) {
+      return res.status(400).json({ message: 'Name is required.' });
+    }
 
-    // Fetch the updated document
+    const db = getDb();
+    const userRef = db.collection('users').doc(req.user.id);
+
+    await userRef.set(
+      {
+        name,
+        mobileNumber,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+
     const updatedDoc = await userRef.get();
     res.json({
       _id: updatedDoc.id,
-      ...updatedDoc.data()
+      ...updatedDoc.data(),
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('updateUserProfile error:', error.message);
+    res.status(500).json({ message: 'Unable to update user profile.' });
   }
 };
+
+async function deleteRefsInChunks(db, refs) {
+  const CHUNK = 400;
+  for (let i = 0; i < refs.length; i += CHUNK) {
+    const batch = db.batch();
+    refs.slice(i, i + CHUNK).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+}
 
 // @desc    Delete user account and cascade delete all their data
 // @route   DELETE /api/auth/profile
@@ -130,44 +308,52 @@ const updateUserProfile = async (req, res) => {
 const deleteMyAccount = async (req, res) => {
   try {
     const userId = req.user.id;
-    const db = admin.firestore();
+    const db = getDb();
 
-    // 1. Delete user from Firebase Authentication
     try {
-      await admin.auth().deleteUser(userId);
+      await getAuth().deleteUser(userId);
     } catch (authErr) {
       console.warn(`User ${userId} not found in Firebase Auth, proceeding to delete Firestore data.`);
     }
 
-    // 2. Delete user's profile from Firestore
-    await db.collection('users').doc(userId).delete();
+    const refsToDelete = [
+      db.collection('users').doc(userId),
+      db.collection('userPreferences').doc(userId),
+    ];
 
-    // 3. Cascade Delete: Expenses
-    const expensesSnapshot = await db.collection('expenses').where('user', '==', userId).get();
-    const batch = db.batch();
-    expensesSnapshot.docs.forEach(doc => {
-      batch.delete(doc.ref);
-    });
-    
-    // 4. Cascade Delete: Salaries
-    const salariesSnapshot = await db.collection('salaries').where('user', '==', userId).get();
-    salariesSnapshot.docs.forEach(doc => {
-      batch.delete(doc.ref);
+    const userOwnedCollections = [
+      'expenses',
+      'salaries',
+      'bills',
+      'budgets',
+      'upiTransactions',
+      'monthlyReports',
+      'archives',
+      'sharedArchives',
+      'pushSubscriptions',
+    ];
+
+    const snapshots = await Promise.all(
+      userOwnedCollections.map((col) => db.collection(col).where('user', '==', userId).get())
+    );
+    snapshots.forEach((snap) => {
+      snap.docs.forEach((doc) => refsToDelete.push(doc.ref));
     });
 
-    // 5. Cascade Delete: Savings Goals
-    const savingsSnapshot = await db.collection('savings_goals').where('user', '==', userId).get();
-    savingsSnapshot.docs.forEach(doc => {
-      batch.delete(doc.ref);
-    });
+    // Delete savingsGoals and their contributions subcollections
+    const goalsSnap = await db.collection('savingsGoals').where('user', '==', userId).get();
+    for (const goalDoc of goalsSnap.docs) {
+      const contribSnap = await goalDoc.ref.collection('contributions').get();
+      contribSnap.docs.forEach((cDoc) => refsToDelete.push(cDoc.ref));
+      refsToDelete.push(goalDoc.ref);
+    }
 
-    // Commit all deletions
-    await batch.commit();
+    await deleteRefsInChunks(db, refsToDelete);
 
     res.json({ message: 'Your account and all associated data have been permanently deleted.' });
   } catch (error) {
-    console.error('Delete Account Error:', error);
-    res.status(500).json({ message: error.message });
+    console.error('Delete Account Error:', error.message);
+    res.status(500).json({ message: 'Unable to delete account.' });
   }
 };
 
@@ -178,4 +364,6 @@ module.exports = {
   getEmailByMobile,
   updateUserProfile,
   deleteMyAccount,
+  __setDeps,
+  MAX_DAILY_LOGIN_ATTEMPTS,
 };

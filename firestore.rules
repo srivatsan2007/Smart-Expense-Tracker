@@ -1,0 +1,34 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // By default, deny all direct client-side Firestore access.
+    // All core financial collections (users, expenses, salaries, bills, budgets,
+    // savingsGoals, upiTransactions, monthlyReports, archives, sharedArchives,
+    // signedDocuments, pushSubscriptions, userPreferences, loginAttempts) are
+    // accessed exclusively through the authenticated Express backend (Admin SDK).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // QR Split Receipts: shared read by exact document ID (no collection listing),
+    // and writes restricted strictly to the authenticated owner.
+    match /qrShares/{shareId} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasAll(['expenseId', 'userId', 'items', 'totalAmount'])
+        && request.resource.data.totalAmount is number
+        && request.resource.data.totalAmount > 0;
+
+      allow update: if request.auth != null
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
+
+      allow delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+    }
+  }
+}

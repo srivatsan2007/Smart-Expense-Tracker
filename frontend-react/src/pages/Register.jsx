@@ -45,8 +45,8 @@ export default function Register() {
     e.preventDefault();
     setError('');
 
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (form.password.length < 8 || !/[A-Z]/.test(form.password) || !/[a-z]/.test(form.password) || !/[0-9]/.test(form.password)) {
+      setError('Password must be at least 8 characters and include uppercase, lowercase, and a number.');
       return;
     }
 

@@ -19,7 +19,7 @@ export function getBackendBaseUrl() {
 
   if (isCapacitor) {
     // Default production cloud backend
-    return 'https://smart-expense-tracker-1-g5b4.onrender.com';
+    return 'https://smart-expense-tracker-27pg.onrender.com';
   }
 
   return '';
@@ -28,9 +28,14 @@ export function getBackendBaseUrl() {
 export function setBackendBaseUrl(url) {
   if (!url || !url.trim()) {
     localStorage.removeItem('rupeerise_backend_url');
-  } else {
-    localStorage.setItem('rupeerise_backend_url', url.trim().replace(/\/+$/, ''));
+    return;
   }
+  const clean = url.trim().replace(/\/+$/, '');
+  const isAllowed = /^https:\/\//i.test(clean) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(clean);
+  if (!isAllowed) {
+    throw new Error('Backend URL must use HTTPS (or http://localhost for local development).');
+  }
+  localStorage.setItem('rupeerise_backend_url', clean);
 }
 
 // Global fetch override to automatically redirect all '/api/*' and '/backend/*' requests

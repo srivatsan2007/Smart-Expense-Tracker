@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import '../css/style.css';
 import '../css/auth.css';
-import { loginUser, autoDetectAndLogin, loginWithGoogle } from '../hooks/useAuth.js';
+import { loginUser, autoDetectAndLogin, loginWithGoogle, requestPasswordReset } from '../hooks/useAuth.js';
 import TermsCheckbox from '../components/TermsCheckbox.jsx';
 import { hasAcceptedTerms, recordTermsAcceptance } from '../utils/terms.js';
 import { getBackendBaseUrl, setBackendBaseUrl } from '../utils/apiConfig.js';
@@ -32,18 +32,14 @@ export default function Login() {
   const [serverUrlInput, setServerUrlInput] = useState('');
   const [testStatus, setTestStatus] = useState(null);
   const [testingServer, setTestingServer] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
+  const [resetLoading, setResetLoading] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     document.title = 'Login - RupeeRise';
 
-    // 1. Check if token already present
-    if (localStorage.getItem('token')) {
-      navigate('/dashboard');
-      return;
-    }
-
-    // 2. Check for remembered account to pre-fill
+    // Check for remembered account to pre-fill (session validity is verified below via Firebase Auth)
     const savedAccountStr = localStorage.getItem('remembered_account');
     if (savedAccountStr) {
       try {
@@ -100,6 +96,25 @@ export default function Login() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    setError('');
+    setResetMessage('');
+    const candidate = form.loginId.trim();
+    if (!candidate || !candidate.includes('@')) {
+      setError('Enter your registered email address above, then click Forgot Password.');
+      return;
+    }
+    setResetLoading(true);
+    try {
+      await requestPasswordReset(candidate);
+      setResetMessage('Password reset email sent. Check your inbox (and spam folder).');
+    } catch (err) {
+      setError(err.message || 'Could not send password reset email.');
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setError('');
     if (!acceptedTerms) {
@@ -121,7 +136,7 @@ export default function Login() {
   };
 
   const openServerModal = () => {
-    setServerUrlInput(getBackendBaseUrl() || 'https://smart-expense-tracker-1-g5b4.onrender.com');
+    setServerUrlInput(getBackendBaseUrl() || 'https://smart-expense-tracker-27pg.onrender.com');
     setTestStatus(null);
     setShowServerModal(true);
   };
@@ -395,6 +410,23 @@ export default function Login() {
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
+          </div>
+
+          {resetMessage && (
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(22, 163, 106, 0.12)', color: '#166534', fontSize: '0.84rem', marginBottom: 10 }}>
+              {resetMessage}
+            </div>
+          )}
+
+          <div style={{ textAlign: 'right', marginBottom: 8 }}>
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              disabled={resetLoading}
+              style={{ background: 'none', border: 'none', color: 'var(--color-primary, #176B45)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+            >
+              {resetLoading ? 'Sending reset link...' : 'Forgot Password?'}
+            </button>
           </div>
 
           <button
