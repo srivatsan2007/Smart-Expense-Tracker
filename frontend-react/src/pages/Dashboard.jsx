@@ -9,8 +9,10 @@ import EmptyState from '../components/EmptyState.jsx';
 import { notify } from '../components/Toast.jsx';
 import { getAuthHeaders } from '../hooks/useAuth.js';
 import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
+import InsightsCard from '../components/InsightsCard.jsx';
 import { useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
+import { readDataCache, writeDataCache } from '../utils/dataCache.js';
 import {
   Wallet,
   Receipt,
@@ -47,6 +49,7 @@ export default function Dashboard() {
   const [savingsGoals, setSavingsGoals] = useState([]);
   const [archiveSummaries, setArchiveSummaries] = useState([]); // past months (for the spending trend)
   const [budget, setBudget] = useState(null);
+  const [insightsData, setInsightsData] = useState(null);
   const [timeRange, setTimeRange] = useState('all'); // all | 6m | 3m
 
 
@@ -89,31 +92,31 @@ export default function Dashboard() {
 
   const user = JSON.parse(localStorage.getItem('user') || 'null');
 
-  const fetchData = async () => {
+  // One request returns all dashboard data (expenses, salaries, bills, budget, savings, history, insights)
+  const fetchData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const headers = getAuthHeaders();
-      const currMonth = MONTH_NAMES[new Date().getMonth()];
-      const currYear = new Date().getFullYear();
-
-      const [expRes, salRes, billRes, budRes, savRes, archRes] = await Promise.all([
-        fetch('/api/expenses', { headers }),
-        fetch('/api/salaries', { headers }),
-        fetch('/api/bills', { headers }),
-        fetch(`/api/budget?month=${currMonth}&year=${currYear}`, { headers }),
-        fetch('/api/savings', { headers }),
-        fetch('/api/archives', { headers }).catch(() => null),
-      ]);
-
-      if (expRes.ok) setExpenses(await expRes.json());
-      if (salRes.ok) setSalaries(await salRes.json());
-      if (billRes.ok) setBills(await billRes.json());
-      if (budRes.ok) setBudget(await budRes.json());
-      if (savRes.ok) setSavingsGoals(await savRes.json());
-      if (archRes && archRes.ok) {
-        const list = await archRes.json();
-        setArchiveSummaries(Array.isArray(list) ? list : []);
-      }
+      const res = await fetch('/api/dashboard', { headers });
+      if (!res.ok) throw new Error('Dashboard request failed');
+      const data = await res.json();
+      const next = {
+        expenses: Array.isArray(data.expenses) ? data.expenses : [],
+        salaries: Array.isArray(data.salaries) ? data.salaries : [],
+        bills: Array.isArray(data.bills) ? data.bills : [],
+        budget: data.budget || null,
+        savingsGoals: Array.isArray(data.savingsGoals) ? data.savingsGoals : [],
+        archives: Array.isArray(data.archives) ? data.archives : [],
+        insights: data.insights || null,
+      };
+      setExpenses(next.expenses);
+      setSalaries(next.salaries);
+      setBills(next.bills);
+      setBudget(next.budget);
+      setSavingsGoals(next.savingsGoals);
+      setArchiveSummaries(next.archives);
+      setInsightsData(next.insights);
+      writeDataCache('dashboard', next);
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
       notify('Could not load some dashboard data', 'error');
@@ -123,7 +126,28 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    fetchData();
+    let cached = null;
+    try { cached = readDataCache('dashboard'); } catch { cached = null; }
+    if (cached) {
+      setExpenses(Array.isArray(cached.expenses) ? cached.expenses : []);
+      setSalaries(Array.isArray(cached.salaries) ? cached.salaries : []);
+      setBills(Array.isArray(cached.bills) ? cached.bills : []);
+      setBudget(cached.budget || null);
+      setSavingsGoals(Array.isArray(cached.savingsGoals) ? cached.savingsGoals : []);
+      setArchiveSummaries(Array.isArray(cached.archives) ? cached.archives : []);
+      setInsightsData(cached.insights || null);
+      setLoading(false);
+      fetchData(true);
+    } else {
+      fetchData();
+    }
+    const onExpensesChanged = () => fetchData(true);
+    window.addEventListener('rupeerise:expenses-changed', onExpensesChanged);
+    window.addEventListener('rupeerise:bills-changed', onExpensesChanged);
+    return () => {
+      window.removeEventListener('rupeerise:expenses-changed', onExpensesChanged);
+      window.removeEventListener('rupeerise:bills-changed', onExpensesChanged);
+    };
   }, []);
 
   // Listen for Central (+) Quick Add Sheet actions while on Dashboard
@@ -391,7 +415,7 @@ export default function Dashboard() {
           paymentMethod: 'UPI',
           description: '',
         });
-        fetchData();
+        fetchData(true);
       } else {
         const err = await errorFromResponse(res, 'Failed to add expense');
         if (expenseUpi.applyError(err)) {
@@ -423,7 +447,7 @@ export default function Dashboard() {
           category: 'Utilities',
           recurring: 'monthly',
         });
-        fetchData();
+        fetchData(true);
       } else {
         notify('Failed to add bill reminder', 'error');
       }
@@ -453,7 +477,7 @@ export default function Dashboard() {
         }
         notify('Salary income recorded!');
         setSalaryModalOpen(false);
-        fetchData();
+        fetchData(true);
       } else {
         const err = await errorFromResponse(res, 'Failed to record salary');
         if (salaryUpi.applyError(err)) {
@@ -639,6 +663,9 @@ export default function Dashboard() {
             </div>
           </div>
         )}
+
+        {/* Smart spending insights (rule based, local data only) */}
+        <InsightsCard initialInsights={insightsData?.insights || null} />
 
         {/* Charts Grid */}
         <div className="charts-grid">

@@ -541,7 +541,9 @@ test('stored under a random private name per user; user file name is display-onl
   assert.ok(m.storageKey.startsWith(`${A}/`)); assert.ok(!m.storageKey.includes('passwd'));
   assert.ok(!/[\\/<>]/.test(m.name), `display name sanitised: ${m.name}`);
   assert.ok(fs.existsSync(path.join(dir, m.storageKey)));
-  assert.strictEqual(fs.statSync(path.join(dir, m.storageKey)).mode & 0o077, 0, 'file is owner-only');
+  if (process.platform !== 'win32') {
+    assert.strictEqual(fs.statSync(path.join(dir, m.storageKey)).mode & 0o077, 0, 'file is owner-only');
+  }
 });
 test('path traversal through the storage key is impossible', async () => {
   const drv = localDriver(tmp());

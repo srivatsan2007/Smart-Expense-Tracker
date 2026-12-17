@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
 const { connectDB } = require('./db');
@@ -52,6 +53,9 @@ app.use(
   })
 );
 
+// Compress API and static responses (much less data on mobile networks)
+app.use(compression());
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -60,6 +64,7 @@ app.use('/api', rateLimit({ windowMs: 60 * 1000, max: 300 }));
 
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/dashboard', require('./routes/dashboardRoutes'));
 app.use('/api/expenses', require('./routes/expenseRoutes'));
 app.use('/api/salaries', require('./routes/salaryRoutes'));
 app.use('/api/savings', require('./routes/savingsRoutes'));
@@ -73,6 +78,9 @@ app.use('/api/verify', require('./routes/verifyRoutes'));
 app.use('/api/archives', require('./routes/archiveRoutes'));
 app.use('/api/shared', require('./routes/sharedRoutes'));
 app.use('/api/upi', require('./routes/upiRoutes'));
+app.use('/api/insights', require('./routes/insightsRoutes'));
+app.use('/api/statements', require('./routes/statementRoutes'));
+app.use('/api/sms', require('./routes/smsRoutes'));
 
 // Serve frontend static files
 const distPath = path.join(__dirname, '../frontend-react/dist');

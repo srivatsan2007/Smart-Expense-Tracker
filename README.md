@@ -55,14 +55,38 @@ cd Smart-Expense-Tracker
 npm install
 cd frontend-react && npm install && cd ..
 ```
+The root `npm install` also runs `postinstall`, which installs the frontend packages and builds the frontend (`npm run build`). To build the frontend later, run `npm run build` from the root.
 
 ### 3. Environment Setup
-Create a `.env` file in the root directory:
-```env
-JWT_SECRET=your_super_secret_jwt_key
-PORT=5000
+Copy the template to a real `.env` file in the root directory, then fill in the values:
+```bash
+cp .env.example .env
 ```
-Place your Firebase Admin credentials in `backend/firebaseServiceAccountKey.json`.
+Required variables (see `.env.example` for all options):
+```env
+PORT=5000
+APP_TIMEZONE=Asia/Kolkata
+
+# Base64 of your Firebase service-account JSON (required; the server exits without it)
+FIREBASE_SERVICE_ACCOUNT=
+
+# Digital signatures: run `npm run gen:cert` and paste the printed values
+SIGN_ALGO=sha256
+SIGN_PRIVATE_KEY=
+SIGN_CERT_PEM=
+
+# Optional: encrypt stored UPI receipts at rest (64 hex chars, e.g. `openssl rand -hex 32`)
+UPI_RECEIPT_KEY=
+```
+Create the Firebase Admin key with:
+```bash
+node -e "console.log(require('fs').readFileSync('backend/firebaseServiceAccountKey.json').toString('base64'))"
+```
+Paste the output into `FIREBASE_SERVICE_ACCOUNT`. You can also place `firebaseServiceAccountKey.json` in `backend/` instead; that file is git-ignored.
+
+Login uses Firebase Auth tokens, not a `JWT_SECRET`.
+
+Frontend settings are optional. Copy `frontend-react/.env.example` to `frontend-react/.env` if you need a custom `VITE_API_URL` or Firebase web config.
 
 ### 4. Run Development Servers
 ```bash

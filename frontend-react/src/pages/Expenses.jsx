@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -10,6 +10,8 @@ import { getAuthHeaders } from '../hooks/useAuth.js';
 import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
 import { PAYMENT_METHODS, LEGACY_PAYMENT_METHODS, useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
+import { uploadUpiScreenshotFile } from '../utils/upiScreenshotImport.js';
+import { readDataCache, writeDataCache } from '../utils/dataCache.js';
 import {
   Plus,
   Search,
@@ -67,8 +69,11 @@ export default function Expenses() {
   const location = useLocation();
   const isLoggedIn = Boolean(localStorage.getItem('token'));
 
-  const [expenses, setExpenses] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [expenses, setExpenses] = useState(() => {
+    const cached = readDataCache('expenses');
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [loading, setLoading] = useState(() => !Array.isArray(readDataCache('expenses')));
 
   // View Mode: 'both' (two-side dual view), 'daily', or 'monthly'
   const [viewMode, setViewMode] = useState('both');
@@ -103,10 +108,12 @@ export default function Expenses() {
     }
 
     try {
-      setLoading(true);
       const res = await fetch('/api/expenses', { headers: getAuthHeaders() });
       if (res.ok) {
-        setExpenses(await res.json());
+        const list = await res.json();
+        const clean = Array.isArray(list) ? list : [];
+        setExpenses(clean);
+        writeDataCache('expenses', clean);
       } else {
         notify('Failed to load expenses', 'error');
       }
@@ -120,6 +127,36 @@ export default function Expenses() {
   useEffect(() => {
     fetchExpenses();
   }, []);
+
+  // Refresh when an expense was added from a shared UPI screenshot
+  useEffect(() => {
+    const onChanged = () => fetchExpenses();
+    window.addEventListener('rupeerise:expenses-changed', onChanged);
+    return () => window.removeEventListener('rupeerise:expenses-changed', onChanged);
+  }, []);
+
+  const upiShotRef = useRef(null);
+  const handleUpiScreenshot = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!isLoggedIn) {
+      setAuthPromptAction('import a UPI screenshot');
+      setAuthPromptOpen(true);
+      return;
+    }
+    notify('Reading the UPI screenshot...', 'info');
+    const { data } = await uploadUpiScreenshotFile(file);
+    if (data.recorded) {
+      notify(`Expense recorded: ${data.message}`, 'success');
+      fetchExpenses();
+      window.dispatchEvent(new Event('rupeerise:expenses-changed'));
+    } else if (data.duplicate) {
+      notify(data.message || 'This payment is already recorded.', 'info');
+    } else {
+      notify(data.message || 'Could not record this screenshot.', 'warning');
+    }
+  };
 
   // Open existing Add Expense modal via ?open=add-expense or Central (+) Quick Add
   useEffect(() => {
@@ -559,6 +596,22 @@ export default function Expenses() {
                 <Camera size={18} />
                 <span>Scan Receipt</span>
               </Link>
+              <input
+                ref={upiShotRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/bmp"
+                onChange={handleUpiScreenshot}
+                style={{ display: 'none' }}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => upiShotRef.current?.click()}
+                title="Import a UPI payment screenshot. The expense is saved automatically."
+              >
+                <Sparkles size={16} />
+                <span>Import UPI Screenshot</span>
+              </button>
               <button className="btn btn-secondary" onClick={openAddDailyModal} style={{ gap: 6 }}>
                 <Plus size={16} />
                 <span>+ Daily Expense</span>

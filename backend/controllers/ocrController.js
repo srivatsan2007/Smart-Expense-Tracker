@@ -3,6 +3,8 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const tesseract = require('tesseract.js');
+const { parseUpiScreenshot } = require('../services/upiScreenshotParser');
+const { recordImportedExpense } = require('../services/importRecorder');
 
 const RECEIPTS_DIR = path.join(os.tmpdir(), 'rupeerise_ocr_uploads');
 
@@ -242,7 +244,84 @@ const scanReceipt = async (req, res) => {
   }
 };
 
+// @desc    Read a UPI payment screenshot and record the expense automatically
+// @route   POST /api/ocr/upi-screenshot
+// @access  Private
+const scanUpiScreenshot = async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: 'No screenshot image uploaded' });
+  }
+
+  const imagePath = req.file.path;
+  try {
+    if (!hasValidImageMagicBytes(imagePath)) {
+      return res.status(400).json({ success: false, message: 'Uploaded file is not a valid image.' });
+    }
+    const { data: { text } } = await tesseract.recognize(imagePath, 'eng');
+    const cleanText = String(text || '').trim();
+
+    const today = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const fallbackDate = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const parsed = parseUpiScreenshot(cleanText, { fallbackDate });
+
+    if (!parsed.canAutoRecord) {
+      return res.status(200).json({
+        success: true,
+        recorded: false,
+        message: cleanText ? parsed.reason : 'Could not read any text from this screenshot.',
+        extracted: parsed,
+      });
+    }
+
+    // The UPI reference number makes a stable key, so the same payment is not saved twice
+    const crypto = require('crypto');
+    const keyPart = parsed.reference
+      ? `ref:${parsed.reference}`
+      : `${parsed.date}|${parsed.amount}|${(parsed.merchant || '').toLowerCase()}`;
+    const importRef = 'upi:' + crypto.createHash('sha256').update(keyPart).digest('hex').slice(0, 32);
+
+    const db = require('../db').admin.firestore();
+    const description = parsed.merchant ? `Paid to ${parsed.merchant}` : 'UPI payment';
+    const result = await recordImportedExpense(db, req.user.id, {
+      amount: parsed.amount,
+      category: parsed.category,
+      description,
+      date: parsed.date || fallbackDate,
+      paymentMethod: 'UPI',
+      importSource: 'upi_screenshot',
+      importRef,
+    });
+
+    if (result.status === 'duplicate') {
+      return res.status(200).json({
+        success: true,
+        recorded: false,
+        duplicate: true,
+        message: 'This UPI payment is already recorded.',
+        expense: result.expense,
+        extracted: parsed,
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      recorded: true,
+      duplicate: false,
+      message: `Recorded ₹${parsed.amount}${parsed.merchant ? ` paid to ${parsed.merchant}` : ''}.`,
+      expense: result.expense,
+      extracted: parsed,
+    });
+  } catch (error) {
+    console.error('UPI screenshot error:', error);
+    res.status(500).json({ success: false, recorded: false, message: 'Could not read this screenshot right now.' });
+  } finally {
+    fs.unlink(imagePath, () => {});
+  }
+};
+
 module.exports = {
   upload,
   scanReceipt,
+  scanUpiScreenshot,
 };

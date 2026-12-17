@@ -20,6 +20,7 @@ const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Verify = lazy(() => import('./pages/Verify.jsx'));
 const UpiTransactions = lazy(() => import('./pages/UpiTransactions.jsx'));
 const Terms = lazy(() => import('./pages/Terms.jsx'));
+const StatementImport = lazy(() => import('./pages/StatementImport.jsx'));
 
 import SplashScreen from './components/SplashScreen.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/history" element={<History />} />
           <Route path="/upi-transactions" element={<UpiTransactions />} />
           <Route path="/reports" element={<Reports />} />
+          <Route path="/statement-import" element={<StatementImport />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

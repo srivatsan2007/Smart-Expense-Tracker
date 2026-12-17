@@ -11,6 +11,7 @@ import { notify } from '../components/Toast.jsx';
 import { formatINR, formatDate } from '../utils/formatters.js';
 import { downloadPassbookPdf } from '../utils/passbookPdf.js';
 import { getAuthHeaders, getFreshAuthHeaders } from '../hooks/useAuth.js';
+import { readDataCache, writeDataCache } from '../utils/dataCache.js';
 import {
   Target,
   Plus,
@@ -101,8 +102,11 @@ function getTimeRemaining(targetDateStr) {
 }
 
 export default function SavingsGoals() {
-  const [goals, setGoals] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [goals, setGoals] = useState(() => {
+    const cached = readDataCache('savings');
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [loading, setLoading] = useState(() => !Array.isArray(readDataCache('savings')));
   const [error, setError] = useState('');
 
   // Modals state
@@ -194,12 +198,13 @@ export default function SavingsGoals() {
 
   const fetchGoals = async () => {
     try {
-      setLoading(true);
       setError('');
       const res = await fetch('/api/savings', { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
-        setGoals(Array.isArray(data) ? data : []);
+        const clean = Array.isArray(data) ? data : [];
+        setGoals(clean);
+        writeDataCache('savings', clean);
       } else {
         const err = await res.json().catch(() => ({}));
         setError(err.message || 'Failed to load savings goals');

@@ -4,6 +4,7 @@ import { useRequireAuth, logoutUser } from '../hooks/useAuth.js';
 import Calculator from './Calculator.jsx';
 import BillReminderSync from './BillReminderSync.jsx';
 import ToastContainer from './Toast.jsx';
+import UpiShareHandler from './UpiShareHandler.jsx';
 import MobileHeader from './mobile/MobileHeader.jsx';
 import MobileBottomNav from './mobile/MobileBottomNav.jsx';
 import MobileQuickAddSheet from './mobile/MobileQuickAddSheet.jsx';
@@ -42,6 +43,7 @@ const NAV_ITEMS = [
   { path: 'savings-goals', label: 'Savings Goals', icon: Target },
   { path: 'history', label: 'Monthly History', icon: Archive },
   { path: 'reports', label: 'Reports', icon: FileText },
+  { path: 'statement-import', label: 'Statement Import', icon: FileText },
   { path: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -91,6 +93,7 @@ export default function Layout({ title, active, children }) {
   return (
     <div className="app-container">
       <BillReminderSync />
+      <UpiShareHandler />
       {/* Compact Mobile Header (hidden on desktop >= 993px) */}
       <MobileHeader user={user} />
 

@@ -32,6 +32,7 @@ export default function MobileMoreSheet({
     { path: 'savings-goals', label: 'Savings Goals', icon: Target },
     { path: 'history', label: 'Monthly History', icon: Archive },
     { path: 'reports', label: 'Reports', icon: FileText },
+    { path: 'statement-import', label: 'Statement Import', icon: FileText },
     { path: 'upi-transactions', label: 'UPI Transactions', icon: Smartphone },
   ];
 

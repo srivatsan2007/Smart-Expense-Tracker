@@ -116,7 +116,7 @@ const SECTIONS = [
     id: 'contact',
     title: '15. Contact Us',
     body: [
-      'For questions about these Terms or your data, contact us at: support@rupeerise.app', // TODO: replace with your real contact email
+      'For questions about these Terms or your data, contact us at: srivatsanr9h13@gmail.com',
     ],
   },
 ];

@@ -43,7 +43,7 @@ export function logoutUser(navigate) {
     localStorage.removeItem('remembered_account');
     try {
       Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith('rr_prefs_')) localStorage.removeItem(k);
+        if (k.startsWith('rr_prefs_') || k.startsWith('rr_data_')) localStorage.removeItem(k);
       });
     } catch {
       // ignore storage iteration issues

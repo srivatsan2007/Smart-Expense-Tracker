@@ -1,6 +1,6 @@
 {
   "name": "rupeerise",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "",
   "main": "backend/server.js",
   "scripts": {
@@ -15,7 +15,8 @@
     "test:passbook": "node backend/tests/passbook.test.js",
     "test:withdrawal": "node backend/tests/withdrawal.test.js",
     "test:upi:ui": "node frontend-react/tests/upi-ui.test.cjs",
-    "test:withdrawal:ui": "node frontend-react/tests/withdraw-ui.test.cjs"
+    "test:withdrawal:ui": "node frontend-react/tests/withdraw-ui.test.cjs",
+    "test:imports": "node backend/tests/smart_imports.test.js"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +25,7 @@
   "dependencies": {
     "@capacitor/local-notifications": "^8.3.1",
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",

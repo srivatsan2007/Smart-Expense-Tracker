@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import { notify } from '../components/Toast.jsx';
 import { formatINR } from '../utils/formatters.js';
 import { getAuthHeaders } from '../hooks/useAuth.js';
+import { readDataCache, writeDataCache } from '../utils/dataCache.js';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
 import { useUpiDetails, errorFromResponse } from '../utils/upi.js';
@@ -35,9 +36,19 @@ const emptyForm = () => ({
 export default function Salary() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [salaries, setSalaries] = useState([]);
-  const [lastMonth, setLastMonth] = useState(null); // archived summary of the previous month, if any
-  const [loading, setLoading] = useState(true);
+  const [salaries, setSalaries] = useState(() => {
+    const cached = readDataCache('salaries');
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [lastMonth, setLastMonth] = useState(() => {
+    const cached = readDataCache('archives');
+    if (!Array.isArray(cached)) return null;
+    const now = new Date();
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const key = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+    return cached.find((a) => a.key === key) || null;
+  });
+  const [loading, setLoading] = useState(() => !Array.isArray(readDataCache('salaries')));
   const [form, setForm] = useState(emptyForm());
   const [submitting, setSubmitting] = useState(false);
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -48,11 +59,12 @@ export default function Salary() {
 
   const fetchSalaries = async () => {
     try {
-      setLoading(true);
       const res = await fetch('/api/salaries', { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
-        setSalaries(Array.isArray(data) ? data : []);
+        const clean = Array.isArray(data) ? data : [];
+        setSalaries(clean);
+        writeDataCache('salaries', clean);
       } else {
         notify('Failed to load salary history', 'error');
       }
@@ -71,10 +83,12 @@ export default function Salary() {
         const res = await fetch('/api/archives', { headers: getAuthHeaders() });
         if (!res.ok) return;
         const list = await res.json();
+        const cleanList = Array.isArray(list) ? list : [];
+        writeDataCache('archives', cleanList);
         const now = new Date();
         const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
         const key = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-        setLastMonth((Array.isArray(list) ? list : []).find((a) => a.key === key) || null);
+        setLastMonth(cleanList.find((a) => a.key === key) || null);
       } catch { /* optional */ }
     })();
   }, []);

@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState.jsx';
 import { notify } from '../components/Toast.jsx';
 import { getAuthHeaders } from '../hooks/useAuth.js';
 import { formatINR, formatDate } from '../utils/formatters.js';
+import { readDataCache, writeDataCache } from '../utils/dataCache.js';
 import {
   CalendarCheck,
   Plus,
@@ -44,8 +45,11 @@ const emptyBillForm = {
 export default function Bills() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [bills, setBills] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [bills, setBills] = useState(() => {
+    const cached = readDataCache('bills');
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [loading, setLoading] = useState(() => !Array.isArray(readDataCache('bills')));
 
   // Modal states
   const [modalOpen, setModalOpen] = useState(false);
@@ -61,16 +65,17 @@ export default function Bills() {
 
   const fetchBills = async () => {
     try {
-      setLoading(true);
       const res = await fetch('/api/bills', { headers: getAuthHeaders() });
       if (res.ok) {
         const list = await res.json();
-        list.sort((a, b) => {
+        const clean = Array.isArray(list) ? list : [];
+        clean.sort((a, b) => {
           if (a.status === 'pending' && b.status === 'paid') return -1;
           if (a.status === 'paid' && b.status === 'pending') return 1;
           return new Date(a.dueDate) - new Date(b.dueDate);
         });
-        setBills(list);
+        setBills(clean);
+        writeDataCache('bills', clean);
       }
     } catch {
       notify('Error loading bills', 'error');

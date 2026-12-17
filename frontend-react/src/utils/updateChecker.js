@@ -3,7 +3,7 @@
  * Checks repository releases on GitHub and alerts user when a new APK or web update is available.
  */
 
-export const CURRENT_APP_VERSION = '1.0.0';
+export const CURRENT_APP_VERSION = '1.0.1';
 export const GITHUB_REPO = 'srivatsan2007/Smart-Expense-Tracker';
 
 /**
