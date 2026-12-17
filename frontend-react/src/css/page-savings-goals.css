@@ -1,7 +1,7 @@
 
         .progress-bar-container {
             width: 100%;
-            background-color: var(--color-accent, #DDF2C1);
+            background-color: var(--color-accent, #B3F1BE);
             border-radius: 8px;
             overflow: hidden;
             margin: 15px 0;
@@ -9,7 +9,7 @@
         }
         .progress-bar {
             height: 100%;
-            background: var(--primary-color, #355E3B);
+            background: var(--primary-color, #316A42);
             transition: width 0.5s ease;
         }
         .goal-card {

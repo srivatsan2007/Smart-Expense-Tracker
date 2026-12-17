@@ -599,7 +599,7 @@ export default function Expenses() {
               <input
                 ref={upiShotRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/bmp"
+                accept="image/jpeg,image/png,image/webp,image/bmp,image/gif"
                 onChange={handleUpiScreenshot}
                 style={{ display: 'none' }}
               />

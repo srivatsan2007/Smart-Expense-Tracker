@@ -61,28 +61,56 @@ function parseUpiAmount(text) {
     }
     return out;
   };
+  // Remove dates, times and reference ids so their digits are not read as money.
+  const stripNoise = (line) => line
+    .replace(/\b20\d{2}[\/\-.]\d{1,2}[\/\-.]\d{1,2}\b/g, ' ')
+    .replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g, ' ')
+    .replace(/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s*(?:[,\-\/])?\s*(?:20\d{2})?\b/gi, ' ')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi, ' ')
+    .replace(/\b(?:utr|ref(?:erence)?|txn|transaction|order)\s*(?:id|no\.?|number)?\s*[:#-]?\s*[A-Za-z0-9]{4,}\b/gi, ' ');
+  // Numbers with no rupee symbol, e.g. "Paid 450 to Shop" or a lone "450" line.
+  const bareOn = (line) => {
+    const out = [];
+    const clean = stripNoise(line);
+    const re = /(?<![A-Za-z0-9.,:\/])(\d[\d,]*(?:\.\d{1,2})?)(?![A-Za-z0-9:\/])/g;
+    let m;
+    while ((m = re.exec(clean)) !== null) {
+      const raw = m[1].replace(/,+$/, '');
+      const digits = raw.replace(/[^\d]/g, '');
+      // Skip long ids (transaction / UTR numbers).
+      if (digits.length >= 7) continue;
+      const val = parseFloat(raw.replace(/,/g, ''));
+      if (Number.isFinite(val) && val > 0 && val < 10000000) out.push(val);
+    }
+    return out;
+  };
   const isBalanceLine = /\b(balance|bal\.|available|limit|reward|cashback|wallet balance)\b/i;
+  const isAccountLine = /\b(using|a\/c|account|bank|card)\b/i;
   const strongLine = /\b(paid|sent|received|debited|credited|transferred|amount|you paid|you sent)\b/i;
+  const idLine = /\b(utr|ref(?:erence)?|txn|transaction|order)\s*(?:id|no\.?|number)?\b/i;
   const strong = [];
   const normal = [];
-  for (const line of lines) {
-    if (isBalanceLine.test(line)) continue;
-    const vals = amountsOn(line);
-    if (!vals.length) continue;
-    if (strongLine.test(line)) strong.push(...vals);
-    else normal.push(...vals);
-  }
-  if (strong.length) return Math.max(...strong);
-  // A lone amount with no currency symbol (e.g. big number "₹ 749" lost the symbol in OCR)
-  if (normal.length) return Math.max(...normal);
+  const strongBare = [];
   const bare = [];
   for (const line of lines) {
-    if (/^\s*[\d,]+(?:\.\d{1,2})?\s*$/.test(line)) {
-      const val = parseFloat(line.replace(/,/g, ''));
-      if (Number.isFinite(val) && val > 0 && val < 10000000) bare.push(val);
+    if (isBalanceLine.test(line)) continue;
+    const currencyVals = amountsOn(line);
+    const bareVals = (idLine.test(line) || isAccountLine.test(line)) ? [] : bareOn(line);
+    if (strongLine.test(line)) {
+      if (currencyVals.length) strong.push(...currencyVals);
+      else strongBare.push(...bareVals);
+    } else if (currencyVals.length) {
+      normal.push(...currencyVals);
     }
+    if (bareVals.length) bare.push(...bareVals);
   }
-  return bare.length ? Math.max(...bare) : null;
+  if (strong.length) return Math.max(...strong);
+  if (normal.length) return Math.max(...normal);
+  // Bare numbers near a payment word (e.g. "Paid 450 to Shop" when the ₹ symbol was lost)
+  if (strongBare.length) return Math.max(...strongBare);
+  // Last fallback: a bare number with no payment word nearby (e.g. big amount lost the ₹ symbol)
+  if (bare.length) return Math.max(...bare);
+  return null;
 }
 
 function detectDirection(text) {

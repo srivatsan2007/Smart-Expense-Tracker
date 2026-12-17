@@ -220,71 +220,71 @@ export async function registerUser(name, email, mobileNumber, password) {
   return data;
 }
 
-// Auto-detects previously authenticated session or active Firebase user and logs in automatically
+// Drops a cached session that is no longer backed by a live Firebase Auth user.
+// Without this, an expired session makes the app loop between Login and Dashboard.
+const clearStaleSession = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+};
+
+// Auto-detects a real, active Firebase Auth session and logs in automatically.
+// A cached localStorage token alone is not enough: the backend would answer 401.
 export async function autoDetectAndLogin() {
   return new Promise((resolve) => {
     try {
-      const existingToken = localStorage.getItem('token');
-      const existingUserStr = localStorage.getItem('user');
-
       const unsubscribe = firebase.auth().onAuthStateChanged(async (user) => {
         if (unsubscribe) unsubscribe();
 
-        if (user) {
-          try {
-            const token = await user.getIdToken();
-            localStorage.setItem('token', token);
-            let profile = null;
-            try {
-              const res = await fetch(`${AUTH_API}/profile`, {
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
-              });
-              if (res.ok) {
-                profile = await res.json();
-              }
-            } catch (fetchErr) {
-              console.warn('Backend profile fetch failed, using cached session:', fetchErr);
-            }
-
-            if (!profile && existingUserStr) {
-              try { profile = JSON.parse(existingUserStr); } catch (e) {}
-            }
-
-            if (!profile) {
-              profile = {
-                _id: user.uid,
-                name: user.displayName || user.email?.split('@')[0] || 'User',
-                email: user.email,
-                role: 'user'
-              };
-            }
-
-            localStorage.setItem('user', JSON.stringify(profile));
-            localStorage.setItem('remembered_account', JSON.stringify({
-              email: profile.email || user.email,
-              name: profile.name || user.displayName || 'User',
-              loginId: profile.email || user.email,
-              lastActive: new Date().toISOString()
-            }));
-            resolve({ success: true, profile, user, autoDetected: true });
-            return;
-          } catch (err) {
-            console.warn('Auto-login session restoration error:', err);
-          }
+        if (!user) {
+          clearStaleSession();
+          resolve({ success: false });
+          return;
         }
 
-        // 2. Fallback check for cached localStorage session
-        if (existingToken && existingUserStr) {
+        try {
+          const token = await user.getIdToken();
+          localStorage.setItem('token', token);
+          let profile = null;
           try {
-            const parsed = JSON.parse(existingUserStr);
-            resolve({ success: true, profile: parsed, token: existingToken, autoDetected: true });
-            return;
-          } catch {
-            // Invalid cached JSON
+            const res = await fetch(`${AUTH_API}/profile`, {
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+            });
+            if (res.status === 401) {
+              // Firebase user exists but the server rejects it. Do not fake a login.
+              await firebase.auth().signOut().catch(() => {});
+              clearStaleSession();
+              resolve({ success: false });
+              return;
+            }
+            if (res.ok) {
+              profile = await res.json();
+            }
+          } catch (fetchErr) {
+            console.warn('Backend profile fetch failed, using basic session:', fetchErr);
           }
-        }
 
-        resolve({ success: false });
+          if (!profile) {
+            profile = {
+              _id: user.uid,
+              name: user.displayName || user.email?.split('@')[0] || 'User',
+              email: user.email,
+              role: 'user'
+            };
+          }
+
+          localStorage.setItem('user', JSON.stringify(profile));
+          localStorage.setItem('remembered_account', JSON.stringify({
+            email: profile.email || user.email,
+            name: profile.name || user.displayName || 'User',
+            loginId: profile.email || user.email,
+            lastActive: new Date().toISOString()
+          }));
+          resolve({ success: true, profile, user, autoDetected: true });
+        } catch (err) {
+          console.warn('Auto-login session restoration error:', err);
+          clearStaleSession();
+          resolve({ success: false });
+        }
       });
     } catch (e) {
       console.warn('Auto detect failed:', e);

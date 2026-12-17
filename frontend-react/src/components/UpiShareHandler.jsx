@@ -2,10 +2,10 @@ import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { notify } from './Toast.jsx';
-import { uploadUpiScreenshotFile, base64ToFile } from '../utils/upiScreenshotImport.js';
+import { uploadUpiScreenshotFile, uploadUpiReceiptText, base64ToFile } from '../utils/upiScreenshotImport.js';
 
-// Handles an image shared to RupeeRise from another app (e.g. a UPI payment screenshot).
-// The Android app puts the shared image in the ShareReceiver plugin.
+// Handles a receipt shared to RupeeRise from another app (e.g. a UPI payment screenshot or receipt text).
+// The Android app puts the shared item in the ShareReceiver plugin.
 const ShareReceiver = Capacitor.isNativePlatform() ? registerPlugin('ShareReceiver') : null;
 
 export default function UpiShareHandler() {
@@ -16,7 +16,19 @@ export default function UpiShareHandler() {
     if (!ShareReceiver) return undefined;
     let stopped = false;
 
-    const checkSharedImage = async () => {
+    const handleResult = (data) => {
+      if (data.recorded) {
+        notify(`Expense recorded: ${data.message}`, 'success');
+        window.dispatchEvent(new Event('rupeerise:expenses-changed'));
+        navigate('/expenses');
+      } else if (data.duplicate) {
+        notify(data.message || 'This payment is already recorded.', 'info');
+      } else {
+        notify(data.message || 'Could not record this receipt.', 'warning');
+      }
+    };
+
+    const checkSharedItem = async () => {
       if (busyRef.current || stopped) return;
       busyRef.current = true;
       try {
@@ -27,38 +39,41 @@ export default function UpiShareHandler() {
           notify('Sign in to RupeeRise first, then share the screenshot again.', 'warning');
           return;
         }
-        const file = base64ToFile(pending.base64, pending.name || 'upi-screenshot.png', pending.mime || 'image/png');
-        notify('Reading the UPI screenshot...', 'info');
-        const { data } = await uploadUpiScreenshotFile(file);
-        if (data.recorded) {
-          notify(`Expense recorded: ${data.message}`, 'success');
-          window.dispatchEvent(new Event('rupeerise:expenses-changed'));
-          navigate('/expenses');
-        } else if (data.duplicate) {
-          notify(data.message || 'This payment is already recorded.', 'info');
+        const mime = String(pending.mime || 'image/png');
+        let data;
+        if (mime.startsWith('text/')) {
+          const binary = atob(pending.base64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+          const text = new TextDecoder().decode(bytes);
+          notify('Reading the shared UPI receipt...', 'info');
+          ({ data } = await uploadUpiReceiptText(text));
         } else {
-          notify(data.message || 'Could not record this screenshot.', 'warning');
+          const file = base64ToFile(pending.base64, pending.name || 'upi-screenshot.png', mime);
+          notify('Reading the UPI screenshot...', 'info');
+          ({ data } = await uploadUpiScreenshotFile(file));
         }
+        handleResult(data);
       } catch (err) {
-        console.warn('Shared screenshot handling failed:', err);
+        console.warn('Shared receipt handling failed:', err);
       } finally {
         busyRef.current = false;
       }
     };
 
-    checkSharedImage();
-    const timer = setInterval(checkSharedImage, 2500);
-    const onVisible = () => { if (document.visibilityState === 'visible') checkSharedImage(); };
+    checkSharedItem();
+    const timer = setInterval(checkSharedItem, 2500);
+    const onVisible = () => { if (document.visibilityState === 'visible') checkSharedItem(); };
     document.addEventListener('visibilitychange', onVisible);
-    document.addEventListener('resume', checkSharedImage);
-    window.addEventListener('focus', checkSharedImage);
+    document.addEventListener('resume', checkSharedItem);
+    window.addEventListener('focus', checkSharedItem);
 
     return () => {
       stopped = true;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
-      document.removeEventListener('resume', checkSharedImage);
-      window.removeEventListener('focus', checkSharedImage);
+      document.removeEventListener('resume', checkSharedItem);
+      window.removeEventListener('focus', checkSharedItem);
     };
   }, [navigate]);
 

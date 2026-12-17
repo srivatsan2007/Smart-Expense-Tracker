@@ -27,6 +27,30 @@ export async function uploadUpiScreenshotFile(file) {
   }
 }
 
+// Sends UPI receipt text shared from another app (for example a UPI app's text share).
+export async function uploadUpiReceiptText(text) {
+  const token = await getFreshToken();
+  if (!token) {
+    return { ok: false, data: { message: 'Please sign in first.' } };
+  }
+  try {
+    const res = await fetch('/api/ocr/upi-text', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      data = { message: 'Unexpected server reply.' };
+    }
+    return { ok: res.ok, data };
+  } catch {
+    return { ok: false, data: { message: 'Network error. Check your server connection.' } };
+  }
+}
+
 export function base64ToFile(base64, name = 'upi-screenshot.png', mime = 'image/png') {
   const clean = String(base64 || '').replace(/^data:[^;]+;base64,/, '');
   const binary = atob(clean);

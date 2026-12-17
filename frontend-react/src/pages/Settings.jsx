@@ -5,7 +5,6 @@ import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
 import { notify } from '../components/Toast.jsx';
 import { formatINR } from '../utils/formatters.js';
-import SmsImportCard from '../components/SmsImportCard.jsx';
 import { getAuthHeaders, logoutUser } from '../hooks/useAuth.js';
 import {
   Settings as SettingsIcon,
@@ -710,9 +709,6 @@ export default function Settings() {
               </button>
             </form>
           </div>
-
-          {/* SMS EXPENSE SYNC (Android app only) */}
-          <SmsImportCard />
 
           {/* SMART BACKGROUND PUSH NOTIFICATIONS & REMINDERS CARD */}
           <div className="glass-card">

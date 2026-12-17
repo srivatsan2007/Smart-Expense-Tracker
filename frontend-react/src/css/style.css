@@ -1,123 +1,125 @@
 :root {
-  /* RupeeRise Brand Design Tokens */
-  --color-primary: #355E3B;
-  --color-primary-hover: #294B30;
-  --color-accent: #DDF2C1;
-  --color-forest: #1F3328;
-  --color-background: #F6FAF2;
+  /* Theme style from GreenStash (Pool-Of-Tears), MIT License,
+     Copyright (c) 2022 - Present Starry Shivam. Material 3 green palette. */
+  --color-primary: #316A42;
+  --color-primary-hover: #285737;
+  --color-accent: #B3F1BE;
+  --color-forest: #00210C;
+  --color-background: #F6FBF3;
   --color-surface: #FFFFFF;
-  --color-surface-light: #EDF5E5;
-  --color-text: #1F3328;
-  --color-text-muted: #647067;
-  --color-border: #E0E8DC;
-  --color-success: #3D8B50;
-  --color-warning: #B7791F;
-  --color-danger: #C24141;
+  --color-surface-light: #EBEFE7;
+  --color-text: #181D18;
+  --color-text-muted: #414941;
+  --color-border: #C1C9BF;
+  --color-success: #316A42;
+  --color-warning: #8F5E00;
+  --color-danger: #BA1A1A;
 
   /* Aliased Core Tokens */
-  --primary-color: #355E3B;
-  --primary-hover: #294B30;
-  --primary-light: #EDF5E5;
-  --primary-border: rgba(53, 94, 59, 0.2);
-  --primary-ring: rgba(53, 94, 59, 0.25);
-  --secondary-color: #80A66A;
+  --primary-color: #316A42;
+  --primary-hover: #285737;
+  --primary-light: #D3E8D3;
+  --primary-border: rgba(49, 106, 66, 0.22);
+  --primary-ring: rgba(49, 106, 66, 0.25);
+  --secondary-color: #506352;
 
-  --bg-color: #F6FAF2;
-  --bg-main: #F6FAF2;
+  --bg-color: #F6FBF3;
+  --bg-main: #F6FBF3;
   --card-bg: #FFFFFF;
-  --card-border: #E0E8DC;
-  --card-shadow: 0 1px 3px 0 rgba(31, 51, 40, 0.05), 0 1px 2px -1px rgba(31, 51, 40, 0.05);
-  --card-shadow-hover: 0 4px 12px -2px rgba(31, 51, 40, 0.08), 0 2px 4px -2px rgba(31, 51, 40, 0.05);
+  --card-border: #E5EAE2;
+  --card-shadow: 0 1px 2px 0 rgba(24, 29, 24, 0.05);
+  --card-shadow-hover: 0 6px 16px -4px rgba(24, 29, 24, 0.10);
 
-  --text-color: #1F3328;
-  --text-secondary: #647067;
-  --text-muted: #829285;
+  --text-color: #181D18;
+  --text-secondary: #414941;
+  --text-muted: #717971;
 
-  --success-color: #3D8B50;
-  --success-light: #EDF7F0;
-  --success-border: rgba(61, 139, 80, 0.25);
+  --success-color: #316A42;
+  --success-light: #D3E8D3;
+  --success-border: rgba(49, 106, 66, 0.25);
 
-  --danger-color: #C24141;
-  --danger-light: #FDF2F2;
-  --danger-border: rgba(194, 65, 65, 0.25);
+  --danger-color: #BA1A1A;
+  --danger-light: #FFDAD6;
+  --danger-border: rgba(186, 26, 26, 0.25);
 
-  --warning-color: #B7791F;
-  --warning-light: #FEF8ED;
-  --warning-border: rgba(183, 121, 31, 0.25);
+  --warning-color: #8F5E00;
+  --warning-light: #FFE7C2;
+  --warning-border: rgba(143, 94, 0, 0.25);
 
-  --sidebar-bg: #1F3328;
-  --sidebar-border: #2A4335;
-  --sidebar-hover: rgba(221, 242, 193, 0.08);
-  --sidebar-text: #E3EDE3;
-  --sidebar-text-muted: #9BB0A1;
+  --sidebar-bg: #F0F5ED;
+  --sidebar-border: #DDE5DA;
+  --sidebar-hover: rgba(49, 106, 66, 0.08);
+  --sidebar-text: #181D18;
+  --sidebar-text-muted: #414941;
 
   --input-bg: #FFFFFF;
-  --input-border: #E0E8DC;
+  --input-border: #C1C9BF;
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
   --radius-full: 9999px;
 
-  --card-radius: 14px;
-  --border-color: #E0E8DC;
+  --card-radius: 22px;
+  --border-color: #C1C9BF;
 
-  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-number: 'Konkhmer Sleokchher', 'Poppins', sans-serif;
   --transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 [data-theme="dark"] {
-  /* Colors - Dark Mode (Deep Forest Dark) */
-  --color-primary: #80A66A;
-  --color-primary-hover: #9AC083;
-  --color-accent: #DDF2C1;
-  --color-forest: #0D1611;
-  --color-background: #0E1712;
-  --color-surface: #14221B;
-  --color-surface-light: #1A2D23;
-  --color-text: #F3F8F3;
-  --color-text-muted: #A1B3A6;
-  --color-border: #26382D;
+  /* GreenStash dark palette (Material 3) */
+  --color-primary: #98D4A4;
+  --color-primary-hover: #B3F1BE;
+  --color-accent: #B3F1BE;
+  --color-forest: #B3F1BE;
+  --color-background: #101510;
+  --color-surface: #1C211C;
+  --color-surface-light: #262B26;
+  --color-text: #DFE4DC;
+  --color-text-muted: #C1C9BF;
+  --color-border: #414941;
 
-  --primary-color: #80A66A;
-  --primary-hover: #9AC083;
-  --primary-light: rgba(128, 166, 106, 0.15);
-  --primary-border: rgba(128, 166, 106, 0.3);
-  --primary-ring: rgba(128, 166, 106, 0.35);
-  --secondary-color: #DDF2C1;
+  --primary-color: #98D4A4;
+  --primary-hover: #B3F1BE;
+  --primary-light: rgba(152, 212, 164, 0.16);
+  --primary-border: rgba(152, 212, 164, 0.32);
+  --primary-ring: rgba(152, 212, 164, 0.35);
+  --secondary-color: #B7CCB7;
 
-  --bg-color: #0E1712;
-  --bg-main: #0E1712;
-  --card-bg: #14221B;
-  --card-border: #26382D;
-  --card-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.4);
-  --card-shadow-hover: 0 8px 20px -2px rgba(0, 0, 0, 0.5);
+  --bg-color: #101510;
+  --bg-main: #101510;
+  --card-bg: #1C211C;
+  --card-border: #313631;
+  --card-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --card-shadow-hover: 0 6px 16px -4px rgba(0, 0, 0, 0.5);
 
-  --text-color: #F3F8F3;
-  --text-secondary: #A1B3A6;
-  --text-muted: #738779;
+  --text-color: #DFE4DC;
+  --text-secondary: #C1C9BF;
+  --text-muted: #8B938A;
 
-  --success-color: #4CAF50;
-  --success-light: rgba(76, 175, 80, 0.15);
-  --success-border: rgba(76, 175, 80, 0.3);
+  --success-color: #98D4A4;
+  --success-light: rgba(152, 212, 164, 0.15);
+  --success-border: rgba(152, 212, 164, 0.3);
 
-  --danger-color: #E55353;
-  --danger-light: rgba(229, 83, 83, 0.15);
-  --danger-border: rgba(229, 83, 83, 0.3);
+  --danger-color: #FFB4AB;
+  --danger-light: rgba(255, 180, 171, 0.15);
+  --danger-border: rgba(255, 180, 171, 0.3);
 
-  --warning-color: #D9822B;
-  --warning-light: rgba(217, 130, 43, 0.15);
-  --warning-border: rgba(217, 130, 43, 0.3);
+  --warning-color: #F4C77A;
+  --warning-light: rgba(244, 199, 122, 0.15);
+  --warning-border: rgba(244, 199, 122, 0.3);
 
-  --sidebar-bg: #0B130E;
-  --sidebar-border: #1F3025;
-  --sidebar-hover: rgba(221, 242, 193, 0.06);
-  --sidebar-text: #E3EDE3;
-  --sidebar-text-muted: #8EA092;
+  --sidebar-bg: #181D18;
+  --sidebar-border: #313631;
+  --sidebar-hover: rgba(152, 212, 164, 0.08);
+  --sidebar-text: #DFE4DC;
+  --sidebar-text-muted: #C1C9BF;
 
-  --input-bg: #101B15;
-  --input-border: #283C30;
-  --border-color: #26382D;
+  --input-bg: #1C211C;
+  --input-border: #414941;
+  --border-color: #414941;
 }
 
 * {
@@ -150,7 +152,7 @@ p { font-size: 14px; color: var(--text-secondary); }
   border-radius: var(--radius-lg);
   border: 1px solid var(--card-border);
   box-shadow: var(--card-shadow);
-  padding: 24px;
+  padding: 20px;
   transition: var(--transition);
 }
 
@@ -201,10 +203,11 @@ p { font-size: 14px; color: var(--text-secondary); }
 }
 
 .stat-details p {
+  font-family: var(--font-number);
   font-size: 1.65rem;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--text-color);
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 
 .stat-badge {
@@ -224,8 +227,8 @@ p { font-size: 14px; color: var(--text-secondary); }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 18px;
-  border-radius: var(--radius-md);
+  padding: 10px 22px;
+  border-radius: var(--radius-full);
   border: 1px solid transparent;
   cursor: pointer;
   font-weight: 600;
@@ -249,12 +252,15 @@ p { font-size: 14px; color: var(--text-secondary); }
 .btn-primary {
   background: var(--primary-color);
   color: #FFFFFF;
-  box-shadow: 0 1px 3px 0 rgba(53, 94, 59, 0.25);
+}
+
+[data-theme="dark"] .btn-primary {
+  color: #003919;
 }
 
 .btn-primary:hover {
   background: var(--primary-hover);
-  box-shadow: 0 4px 14px 0 rgba(53, 94, 59, 0.35);
+  box-shadow: 0 4px 14px 0 rgba(49, 106, 66, 0.3);
 }
 
 .btn-secondary {
@@ -392,7 +398,7 @@ tbody tr {
 }
 
 tbody tr:hover {
-  background-color: rgba(221, 242, 193, 0.14);
+  background-color: var(--sidebar-hover);
 }
 
 /* Sidebar & Layout */
@@ -444,13 +450,13 @@ tbody tr:hover {
 
 .sidebar-logo span {
   font-size: 1.15rem;
-  font-weight: 700;
-  color: #FFFFFF;
+  font-weight: 600;
+  color: var(--sidebar-text);
   letter-spacing: -0.02em;
 }
 
 .sidebar-logo span span {
-  color: var(--color-accent);
+  color: var(--primary-color);
 }
 
 .nav-links {
@@ -476,21 +482,25 @@ tbody tr:hover {
 
 .nav-links a:hover {
   background: var(--sidebar-hover);
-  color: #FFFFFF;
+  color: var(--sidebar-text);
 }
 
 .nav-links a.active {
   background: var(--primary-color);
   color: #FFFFFF;
   font-weight: 600;
-  box-shadow: inset 3.5px 0 0 var(--color-accent);
+  box-shadow: none;
+}
+
+[data-theme="dark"] .nav-links a.active {
+  color: #003919;
 }
 
 /* User Card in Sidebar */
 .sidebar-user {
   margin-top: auto;
   padding: 14px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--card-bg);
   border-radius: var(--radius-md);
   border: 1px solid var(--sidebar-border);
   display: flex;
@@ -529,7 +539,7 @@ tbody tr:hover {
   border-radius: var(--radius-md);
   font-size: 0.85rem;
   color: var(--sidebar-text-muted);
-  background: rgba(255, 255, 255, 0.03);
+  background: transparent;
   border: 1px solid var(--sidebar-border);
   transition: var(--transition);
   margin-top: 10px;
@@ -537,7 +547,7 @@ tbody tr:hover {
 
 .theme-switch:hover {
   background: var(--sidebar-hover);
-  color: #FFFFFF;
+  color: var(--sidebar-text);
 }
 
 /* Page Header */

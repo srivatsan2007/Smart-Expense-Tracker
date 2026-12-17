@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const tesseract = require('tesseract.js');
+const Jimp = require('jimp');
 const { parseUpiScreenshot } = require('../services/upiScreenshotParser');
 const { recordImportedExpense } = require('../services/importRecorder');
 
@@ -26,12 +27,13 @@ const upload = multer({
   storage,
   limits: { fileSize: 8 * 1024 * 1024 }, // 8MB limit
   fileFilter: (req, file, cb) => {
-    const allowedExt = /\.(jpe?g|png|webp|bmp)$/i;
-    const allowedMime = /^image\/(jpeg|jpg|png|webp|bmp)$/i;
-    if (allowedMime.test(file.mimetype || '') && allowedExt.test(file.originalname || '')) {
+    const allowedExt = /\.(jpe?g|png|webp|bmp|gif)$/i;
+    const mime = String(file.mimetype || '').toLowerCase();
+    // The real type is checked later from the file bytes.
+    if (mime.startsWith('image/') || allowedExt.test(file.originalname || '')) {
       return cb(null, true);
     }
-    return cb(new Error('Only valid image files (JPG, JPEG, PNG, WEBP, BMP) are supported'));
+    return cb(new Error('Only image files (JPG, PNG, WEBP, BMP, GIF) are supported'));
   },
 });
 
@@ -50,6 +52,8 @@ function hasValidImageMagicBytes(filePath) {
     if (bytesRead >= 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return true;
     // BMP: BM
     if (buf[0] === 0x42 && buf[1] === 0x4d) return true;
+    // GIF: GIF87a / GIF89a
+    if (bytesRead >= 6 && buf.slice(0, 3).toString('latin1') === 'GIF') return true;
     return false;
   } catch {
     return false;
@@ -244,6 +248,94 @@ const scanReceipt = async (req, res) => {
   }
 };
 
+// Runs OCR on an image file and returns the plain text.
+async function readOcrText(imagePath) {
+  const { data: { text } } = await tesseract.recognize(imagePath, 'eng');
+  return String(text || '').trim();
+}
+
+// Converts image types that OCR may not read (GIF, BMP, etc.) to a PNG copy.
+// Returns null when the file is already JPEG or PNG.
+async function toOcrPng(imagePath) {
+  try {
+    const fd = fs.openSync(imagePath, 'r');
+    const head = Buffer.alloc(8);
+    const n = fs.readSync(fd, head, 0, 8, 0);
+    fs.closeSync(fd);
+    const isJpeg = n >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    const isPng = n >= 8 && head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    if (isJpeg || isPng) return null;
+    const pngPath = `${imagePath}.png`;
+    const img = await Jimp.read(imagePath);
+    await img.writeAsync(pngPath);
+    return pngPath;
+  } catch {
+    return null;
+  }
+}
+
+// Saves a parsed UPI receipt and sends the reply. Used by image OCR and shared text.
+async function recordParsedUpi(req, res, parsed, cleanText, fallbackDate) {
+  if (!parsed.canAutoRecord) {
+    return res.status(200).json({
+      success: true,
+      recorded: false,
+      message: cleanText ? parsed.reason : 'Could not read any text from this screenshot.',
+      extracted: parsed,
+    });
+  }
+
+  // The UPI reference number makes a stable key, so the same payment is not saved twice
+  const crypto = require('crypto');
+  const keyPart = parsed.reference
+    ? `ref:${parsed.reference}`
+    : `${parsed.date}|${parsed.amount}|${(parsed.merchant || '').toLowerCase()}`;
+  const importRef = 'upi:' + crypto.createHash('sha256').update(keyPart).digest('hex').slice(0, 32);
+
+  const db = require('../db').admin.firestore();
+  const description = parsed.merchant ? `Paid to ${parsed.merchant}` : 'UPI payment';
+  const result = await recordImportedExpense(db, req.user.id, {
+    amount: parsed.amount,
+    category: parsed.category,
+    description,
+    date: parsed.date || fallbackDate,
+    paymentMethod: 'UPI',
+    importSource: 'upi_screenshot',
+    importRef,
+  });
+
+  if (result.status === 'duplicate') {
+    return res.status(200).json({
+      success: true,
+      recorded: false,
+      duplicate: true,
+      message: 'This UPI payment is already recorded.',
+      expense: result.expense,
+      extracted: parsed,
+    });
+  }
+
+  return res.status(201).json({
+    success: true,
+    recorded: true,
+    duplicate: false,
+    message: `Recorded ₹${parsed.amount}${parsed.merchant ? ` paid to ${parsed.merchant}` : ''}.`,
+    expense: result.expense,
+    extracted: parsed,
+  });
+}
+
+// Makes a 2x bigger, grey, higher-contrast copy for the second OCR try.
+async function makeBiggerImage(imagePath) {
+  const ext = path.extname(imagePath);
+  const bigPath = `${imagePath.slice(0, imagePath.length - ext.length)}-big.png`;
+  const img = await Jimp.read(imagePath);
+  img.resize(img.bitmap.width * 2, img.bitmap.height * 2, Jimp.RESIZE_BICUBIC);
+  img.grayscale().contrast(0.25);
+  await img.writeAsync(bigPath);
+  return bigPath;
+}
+
 // @desc    Read a UPI payment screenshot and record the expense automatically
 // @route   POST /api/ocr/upi-screenshot
 // @access  Private
@@ -253,70 +345,65 @@ const scanUpiScreenshot = async (req, res) => {
   }
 
   const imagePath = req.file.path;
+  let ocrPath = imagePath;
   try {
     if (!hasValidImageMagicBytes(imagePath)) {
       return res.status(400).json({ success: false, message: 'Uploaded file is not a valid image.' });
     }
-    const { data: { text } } = await tesseract.recognize(imagePath, 'eng');
-    const cleanText = String(text || '').trim();
+    const converted = await toOcrPng(imagePath);
+    if (converted) ocrPath = converted;
+    let cleanText = await readOcrText(ocrPath);
 
     const today = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     const fallbackDate = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-    const parsed = parseUpiScreenshot(cleanText, { fallbackDate });
+    let parsed = parseUpiScreenshot(cleanText, { fallbackDate });
 
-    if (!parsed.canAutoRecord) {
-      return res.status(200).json({
-        success: true,
-        recorded: false,
-        message: cleanText ? parsed.reason : 'Could not read any text from this screenshot.',
-        extracted: parsed,
-      });
+    // Second try with a bigger image when the first try found no amount.
+    if (!parsed.amount) {
+      let bigPath = null;
+      try {
+        bigPath = await makeBiggerImage(ocrPath);
+        const bigText = await readOcrText(bigPath);
+        const second = parseUpiScreenshot(bigText, { fallbackDate });
+        if (second.amount || (!cleanText && bigText)) {
+          parsed = second;
+          cleanText = bigText;
+        }
+      } catch (err) {
+        console.error('UPI screenshot retry error:', err);
+      } finally {
+        if (bigPath) fs.unlink(bigPath, () => {});
+      }
     }
 
-    // The UPI reference number makes a stable key, so the same payment is not saved twice
-    const crypto = require('crypto');
-    const keyPart = parsed.reference
-      ? `ref:${parsed.reference}`
-      : `${parsed.date}|${parsed.amount}|${(parsed.merchant || '').toLowerCase()}`;
-    const importRef = 'upi:' + crypto.createHash('sha256').update(keyPart).digest('hex').slice(0, 32);
-
-    const db = require('../db').admin.firestore();
-    const description = parsed.merchant ? `Paid to ${parsed.merchant}` : 'UPI payment';
-    const result = await recordImportedExpense(db, req.user.id, {
-      amount: parsed.amount,
-      category: parsed.category,
-      description,
-      date: parsed.date || fallbackDate,
-      paymentMethod: 'UPI',
-      importSource: 'upi_screenshot',
-      importRef,
-    });
-
-    if (result.status === 'duplicate') {
-      return res.status(200).json({
-        success: true,
-        recorded: false,
-        duplicate: true,
-        message: 'This UPI payment is already recorded.',
-        expense: result.expense,
-        extracted: parsed,
-      });
-    }
-
-    return res.status(201).json({
-      success: true,
-      recorded: true,
-      duplicate: false,
-      message: `Recorded ₹${parsed.amount}${parsed.merchant ? ` paid to ${parsed.merchant}` : ''}.`,
-      expense: result.expense,
-      extracted: parsed,
-    });
+    return await recordParsedUpi(req, res, parsed, cleanText, fallbackDate);
   } catch (error) {
     console.error('UPI screenshot error:', error);
     res.status(500).json({ success: false, recorded: false, message: 'Could not read this screenshot right now.' });
   } finally {
     fs.unlink(imagePath, () => {});
+    if (ocrPath !== imagePath) fs.unlink(ocrPath, () => {});
+  }
+};
+
+// @desc    Read UPI payment text shared from another app and record the expense
+// @route   POST /api/ocr/upi-text
+// @access  Private
+const scanUpiText = async (req, res) => {
+  const cleanText = String((req.body && req.body.text) || '').trim().slice(0, 4000);
+  if (!cleanText) {
+    return res.status(400).json({ success: false, recorded: false, message: 'No receipt text was shared.' });
+  }
+  try {
+    const today = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const fallbackDate = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const parsed = parseUpiScreenshot(cleanText, { fallbackDate });
+    return await recordParsedUpi(req, res, parsed, cleanText, fallbackDate);
+  } catch (error) {
+    console.error('UPI text error:', error);
+    res.status(500).json({ success: false, recorded: false, message: 'Could not read this receipt right now.' });
   }
 };
 
@@ -324,4 +411,5 @@ module.exports = {
   upload,
   scanReceipt,
   scanUpiScreenshot,
+  scanUpiText,
 };

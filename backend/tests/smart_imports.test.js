@@ -6,7 +6,6 @@ const ExcelJS = require('exceljs');
 const { buildInsights } = require('../services/insightsService');
 const { parseUpiScreenshot } = require('../services/upiScreenshotParser');
 const { parseStatementFile, parseCsvText, parsePdfText, parseDateValue, parseAmountValue } = require('../services/statementParser');
-const { parseSmsMessage, parseSmsList } = require('../services/smsParser');
 
 let passed = 0;
 function test(name, fn) {
@@ -133,6 +132,24 @@ Paid using Bank of India - 1234`;
     assert.strictEqual(p.category, 'Utilities');
   });
 
+  test('bare amount near "paid" without the rupee symbol is found', () => {
+    const p = parseUpiScreenshot('Transaction Successful\nPaid 450 to Chai Point\nPhonePe\n12 Dec 2026', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(p.amount, 450);
+    assert.strictEqual(p.canAutoRecord, true);
+  });
+
+  test('amount on its own line with no rupee symbol is found; ids and dates are ignored', () => {
+    const p = parseUpiScreenshot('Paid to Zepto\n320\n12 Dec 2026, 3:18 PM\nTransaction ID 418273650192', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(p.amount, 320);
+    assert.strictEqual(p.canAutoRecord, true);
+  });
+
+  test('screenshot with only dates and ids gives no amount', () => {
+    const p = parseUpiScreenshot('Paid to Shop\n12 Dec 2026, 3:18 PM\nUTR 987654321012', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(p.amount, null);
+    assert.strictEqual(p.canAutoRecord, false);
+  });
+
   console.log('=== Bank statement parser ===');
   test('date and amount parsing (Indian format)', () => {
     assert.strictEqual(parseDateValue('05/12/2026'), '2026-12-05');
@@ -199,45 +216,6 @@ Paid using Bank of India - 1234`;
       parseStatementFile({ buffer: Buffer.from('hello'), filename: 'notes.txt', mimetype: 'text/plain' }),
       (err) => /CSV, XLSX or PDF/.test(err.message)
     );
-  });
-
-  console.log('=== SMS parser ===');
-  test('HDFC debit SMS is parsed and can be auto-recorded', () => {
-    const sms = 'Sent Rs.450.00 from HDFC Bank A/c *1234 to SURABHI KITCHEN on 12-12-26. UPI Ref 418273650192. Not you? Call 18001234.';
-    const p = parseSmsMessage(sms, Date.UTC(2026, 11, 12, 10, 0));
-    assert.strictEqual(p.amount, 450);
-    assert.strictEqual(p.direction, 'debit');
-    assert.strictEqual(p.date, '2026-12-12');
-    assert.strictEqual(p.reference, '418273650192');
-    assert.strictEqual(p.canAutoRecord, true);
-    assert.ok(/surabhi/i.test(p.merchant), `merchant: ${p.merchant}`);
-    assert.strictEqual(p.category, 'Food & Dining');
-  });
-
-  test('credit SMS is not recorded as an expense', () => {
-    const p = parseSmsMessage('Rs.50000.00 credited to A/c XX1234 on 01-12-2026 by NEFT SALARY. Ref 123456789.', Date.UTC(2026, 11, 1));
-    assert.strictEqual(p.direction, 'credit');
-    assert.strictEqual(p.canAutoRecord, false);
-  });
-
-  test('OTP and marketing SMS are skipped', () => {
-    const otp = parseSmsMessage('123456 is your OTP for login. Do not share it with anyone.', Date.now());
-    assert.strictEqual(otp.canAutoRecord, false);
-    const promo = parseSmsMessage('Great offer! Get 50% off on your next purchase at MyStore.', Date.now());
-    assert.strictEqual(promo.canAutoRecord, false);
-  });
-
-  test('SMS without amount is skipped, not guessed', () => {
-    const p = parseSmsMessage('Your A/c XX1234 has been debited. Ref 998877665544.', Date.now());
-    assert.strictEqual(p.canAutoRecord, false);
-  });
-
-  test('parseSmsList gives stable importRef for dedupe', () => {
-    const msg = [{ body: 'Sent Rs.450.00 from HDFC Bank A/c *1234 to SURABHI KITCHEN on 12-12-26. UPI Ref 418273650192.', date: Date.UTC(2026, 11, 12) }];
-    const a = parseSmsList(msg)[0];
-    const b = parseSmsList(msg)[0];
-    assert.strictEqual(a.importRef, b.importRef);
-    assert.ok(a.importRef.startsWith('sms:'));
   });
 
   if (process.exitCode) {

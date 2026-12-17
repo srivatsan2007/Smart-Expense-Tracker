@@ -24,21 +24,22 @@
   }
 
   :root {
-    --mobile-olive: #24372D;
-    --mobile-green: #426343;
-    --mobile-pista: #DDEBD4;
-    --mobile-bg: #F6F8F2;
+    /* GreenStash Material 3 green palette */
+    --mobile-olive: #00210C;
+    --mobile-green: #316A42;
+    --mobile-pista: #B3F1BE;
+    --mobile-bg: #F6FBF3;
     --mobile-card: #FFFFFF;
-    --mobile-border: #DCE5D8;
+    --mobile-border: #DDE5DA;
   }
 
   [data-theme="dark"] {
-    --mobile-olive: #182920;
-    --mobile-green: #5B855C;
-    --mobile-pista: #DDEBD4;
-    --mobile-bg: #0E1712;
-    --mobile-card: #14221B;
-    --mobile-border: #26382D;
+    --mobile-olive: #DFE4DC;
+    --mobile-green: #98D4A4;
+    --mobile-pista: #B3F1BE;
+    --mobile-bg: #101510;
+    --mobile-card: #1C211C;
+    --mobile-border: #313631;
   }
 
   html,
@@ -75,17 +76,17 @@
     justify-content: space-between;
     gap: 10px;
     padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px 14px;
-    background: rgba(255, 255, 255, 0.92);
+    background: rgba(246, 251, 243, 0.94);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--mobile-border);
-    box-shadow: 0 2px 12px rgba(36, 55, 45, 0.06);
+    box-shadow: none;
   }
 
   [data-theme="dark"] .mobile-header {
-    background: rgba(20, 34, 27, 0.92);
+    background: rgba(16, 21, 16, 0.94);
     border-bottom-color: var(--mobile-border);
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    box-shadow: none;
   }
 
   .mobile-header-brand {
@@ -115,10 +116,10 @@
   }
 
   .mobile-header-appname {
-    font-weight: 800;
+    font-weight: 700;
     font-size: 1rem;
     line-height: 1.1;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
     color: var(--mobile-olive);
   }
 
@@ -155,10 +156,10 @@
     position: relative;
     width: 38px;
     height: 38px;
-    border-radius: 12px;
-    border: 1px solid var(--mobile-border);
-    background: var(--mobile-bg);
-    color: var(--mobile-olive);
+    border-radius: 50%;
+    border: none;
+    background: var(--primary-light);
+    color: var(--color-forest);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -167,9 +168,8 @@
   }
 
   [data-theme="dark"] .mobile-header-bell {
-    background: rgba(255, 255, 255, 0.05);
-    color: #F3F8F3;
-    border-color: var(--mobile-border);
+    background: var(--primary-light);
+    color: var(--color-forest);
   }
 
   .mobile-header-bell:active {
@@ -198,9 +198,9 @@
     width: 38px;
     height: 38px;
     border-radius: 50%;
-    background: var(--mobile-olive);
-    color: var(--mobile-pista);
-    border: 2px solid var(--mobile-pista);
+    background: var(--primary-color);
+    color: #FFFFFF;
+    border: none;
     font-weight: 700;
     font-size: 0.8rem;
     display: inline-flex;
@@ -226,10 +226,10 @@
     max-width: 420px;
     height: 66px;
     padding: 0 8px;
-    background: #24372D;
+    background: #EBEFE7;
     border-radius: 999px;
-    box-shadow: 0 14px 34px rgba(36, 55, 45, 0.34), 0 4px 12px rgba(0, 0, 0, 0.16);
-    border: 1px solid rgba(221, 235, 212, 0.16);
+    box-shadow: 0 8px 22px rgba(24, 29, 24, 0.12), 0 2px 6px rgba(24, 29, 24, 0.06);
+    border: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -237,9 +237,9 @@
   }
 
   [data-theme="dark"] .mobile-bottom-nav {
-    background: #1A2C23;
-    border-color: rgba(221, 235, 212, 0.22);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    background: #262B26;
+    border-color: transparent;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
   }
 
   .mobile-nav-item {
@@ -248,7 +248,7 @@
     height: 50px;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.92);
+    color: #414941;
     text-decoration: none;
     display: flex;
     flex-direction: column;
@@ -268,9 +268,18 @@
   }
 
   .mobile-nav-item.active {
-    background: #DDEBD4;
-    color: #24372D;
-    box-shadow: 0 4px 12px rgba(221, 235, 212, 0.22);
+    background: #B3F1BE;
+    color: #00210C;
+    box-shadow: none;
+  }
+
+  [data-theme="dark"] .mobile-nav-item {
+    color: #C1C9BF;
+  }
+
+  [data-theme="dark"] .mobile-nav-item.active {
+    background: #16512C;
+    color: #B3F1BE;
   }
 
   .mobile-nav-label {
@@ -285,7 +294,11 @@
 
   .mobile-nav-item.active .mobile-nav-label {
     font-weight: 700;
-    color: #24372D;
+    color: #00210C;
+  }
+
+  [data-theme="dark"] .mobile-nav-item.active .mobile-nav-label {
+    color: #B3F1BE;
   }
 
   /* Central Elevated (+) Add Button */
@@ -302,10 +315,10 @@
     height: 56px;
     border-radius: 50%;
     margin-top: -24px;
-    background: linear-gradient(135deg, #426343 0%, #2E4B33 100%);
+    background: #316A42;
     color: #FFFFFF;
     border: 4px solid var(--mobile-bg);
-    box-shadow: 0 10px 24px rgba(36, 55, 45, 0.4);
+    box-shadow: 0 6px 16px rgba(49, 106, 66, 0.32);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -320,8 +333,8 @@
 
   .mobile-nav-add-btn.open {
     transform: rotate(45deg);
-    background: #DDEBD4;
-    color: #24372D;
+    background: #B3F1BE;
+    color: #00210C;
   }
 
   /* Reposition Calculator FAB above the floating pill navbar */
