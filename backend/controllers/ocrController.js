@@ -4,7 +4,9 @@ const path = require('path');
 const fs = require('fs');
 const tesseract = require('tesseract.js');
 const Jimp = require('jimp');
-const { parseUpiScreenshot } = require('../services/upiScreenshotParser');
+const {
+  parseUpiScreenshot, parseUpiDate, parseUpiTime, parseUpiReference, detectUpiApp,
+} = require('../services/upiScreenshotParser');
 const { recordImportedExpense } = require('../services/importRecorder');
 
 const RECEIPTS_DIR = path.join(os.tmpdir(), 'rupeerise_ocr_uploads');
@@ -227,7 +229,10 @@ const scanReceipt = async (req, res) => {
     }
 
     const amount = parseReceiptAmount(cleanText);
-    const date = parseReceiptDate(cleanText);
+    const date = parseReceiptDate(cleanText) || parseUpiDate(cleanText);
+    const time = parseUpiTime(cleanText);
+    const reference = parseUpiReference(cleanText);
+    const app = detectUpiApp(cleanText);
     const { merchant, category } = parseMerchantAndCategory(cleanText);
 
     res.json({
@@ -236,6 +241,9 @@ const scanReceipt = async (req, res) => {
       extracted: {
         amount,
         date,
+        time,
+        reference,
+        app,
         merchant,
         category,
       },
@@ -274,6 +282,25 @@ async function toOcrPng(imagePath) {
   }
 }
 
+// Builds the ISO time of the payment from the date and time read on the screen.
+// Times on UPI screens are India time (IST, UTC+5:30). A future time is clamped to now.
+function buildTransactionAtIso(dateStr, timeStr, now = new Date()) {
+  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''));
+  const timeOk = /^\d{2}:\d{2}$/.test(String(timeStr || ''));
+  let iso;
+  if (dateOk && timeOk) {
+    iso = new Date(`${dateStr}T${timeStr}:00+05:30`).toISOString();
+  } else if (dateOk) {
+    const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+    iso = dateStr === todayIst ? now.toISOString() : new Date(`${dateStr}T12:00:00+05:30`).toISOString();
+  } else {
+    iso = now.toISOString();
+  }
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms) || ms > now.getTime() + 5 * 60 * 1000) return now.toISOString();
+  return iso;
+}
+
 // Saves a parsed UPI receipt and sends the reply. Used by image OCR and shared text.
 async function recordParsedUpi(req, res, parsed, cleanText, fallbackDate) {
   if (!parsed.canAutoRecord) {
@@ -294,11 +321,12 @@ async function recordParsedUpi(req, res, parsed, cleanText, fallbackDate) {
 
   const db = require('../db').admin.firestore();
   const description = parsed.merchant ? `Paid to ${parsed.merchant}` : 'UPI payment';
+  const expenseDate = parsed.date || fallbackDate;
   const result = await recordImportedExpense(db, req.user.id, {
     amount: parsed.amount,
     category: parsed.category,
     description,
-    date: parsed.date || fallbackDate,
+    date: expenseDate,
     paymentMethod: 'UPI',
     importSource: 'upi_screenshot',
     importRef,
@@ -315,12 +343,40 @@ async function recordParsedUpi(req, res, parsed, cleanText, fallbackDate) {
     });
   }
 
+  // Save the transaction ID, date and time from the screen as a UPI record linked to the expense.
+  let upiTransactionId = null;
+  if (parsed.reference) {
+    try {
+      const { createUpi } = require('../services/upi/upiService');
+      const APP_MAP = { 'Google Pay': 'Google Pay', PhonePe: 'PhonePe', Paytm: 'Paytm', BHIM: 'BHIM' };
+      const created = await createUpi(
+        db,
+        req.user.id,
+        {
+          direction: 'outgoing',
+          amount: parsed.amount,
+          app: APP_MAP[parsed.app] || 'Other',
+          counterparty: parsed.merchant || '',
+          transactionAt: buildTransactionAtIso(expenseDate, parsed.time),
+          status: 'success',
+          upiRef: parsed.reference,
+        },
+        { linkExisting: { type: 'expense', id: result.expense._id } }
+      );
+      upiTransactionId = created.id;
+    } catch (linkErr) {
+      // A duplicate or unusual reference must not undo the saved expense.
+      console.warn('UPI details were not linked for the imported receipt:', linkErr.message);
+    }
+  }
+
   return res.status(201).json({
     success: true,
     recorded: true,
     duplicate: false,
     message: `Recorded ₹${parsed.amount}${parsed.merchant ? ` paid to ${parsed.merchant}` : ''}.`,
     expense: result.expense,
+    upiTransactionId,
     extracted: parsed,
   });
 }

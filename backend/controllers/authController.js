@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { admin } = require('../db');
 const { sanitizeText } = require('../services/financialValidation');
+const { createReceiptStorage } = require('../services/upi/receiptStorage');
 
 const MAX_DAILY_LOGIN_ATTEMPTS = 5;
 const LOGIN_ATTEMPTS_COLLECTION = 'loginAttempts';
@@ -302,6 +303,25 @@ async function deleteRefsInChunks(db, refs) {
   }
 }
 
+// Every Firestore collection that holds user data, with the field that links it to the user id.
+// Keep this list up to date when a new user-owned collection is added.
+const USER_OWNED_COLLECTIONS = [
+  { collection: 'expenses', field: 'user' },
+  { collection: 'salaries', field: 'user' },
+  { collection: 'bills', field: 'user' },
+  { collection: 'budgets', field: 'user' },
+  { collection: 'upiTransactions', field: 'user' },
+  { collection: 'upiRefIndex', field: 'user' },
+  { collection: 'monthlyReports', field: 'user' },
+  { collection: 'monthlyArchives', field: 'user' },
+  { collection: 'archiveShares', field: 'user' },
+  { collection: 'pushSubscriptions', field: 'user' },
+  { collection: 'notifications', field: 'user' },
+  { collection: 'reminderLogs', field: 'user' },
+  { collection: 'qrShares', field: 'userId' },
+  { collection: 'signedDocuments', field: 'userId' },
+];
+
 // @desc    Delete user account and cascade delete all their data
 // @route   DELETE /api/auth/profile
 // @access  Private
@@ -310,45 +330,70 @@ const deleteMyAccount = async (req, res) => {
     const userId = req.user.id;
     const db = getDb();
 
-    try {
-      await getAuth().deleteUser(userId);
-    } catch (authErr) {
-      console.warn(`User ${userId} not found in Firebase Auth, proceeding to delete Firestore data.`);
-    }
-
     const refsToDelete = [
       db.collection('users').doc(userId),
       db.collection('userPreferences').doc(userId),
+      db.collection('rolloverState').doc(userId),
     ];
 
-    const userOwnedCollections = [
-      'expenses',
-      'salaries',
-      'bills',
-      'budgets',
-      'upiTransactions',
-      'monthlyReports',
-      'archives',
-      'sharedArchives',
-      'pushSubscriptions',
-    ];
-
-    const snapshots = await Promise.all(
-      userOwnedCollections.map((col) => db.collection(col).where('user', '==', userId).get())
+    // 1. Find every user-owned document
+    const ownedSnapshots = await Promise.all(
+      USER_OWNED_COLLECTIONS.map(({ collection, field }) =>
+        db.collection(collection).where(field, '==', userId).get()
+      )
     );
+    const goalsSnap = await db.collection('savingsGoals').where('user', '==', userId).get();
+    const snapshots = [...ownedSnapshots, goalsSnap];
+
+    // UPI receipts are stored files, not Firestore docs. Remember their metadata so the files
+    // can be removed after the records are gone.
+    const attachmentMeta = [];
     snapshots.forEach((snap) => {
-      snap.docs.forEach((doc) => refsToDelete.push(doc.ref));
+      snap.docs.forEach((doc) => {
+        const data = doc.data() || {};
+        if (Array.isArray(data.attachments)) {
+          data.attachments.forEach((a) => {
+            if (a && a.storageKey) attachmentMeta.push(a);
+          });
+        }
+        refsToDelete.push(doc.ref);
+      });
     });
 
-    // Delete savingsGoals and their contributions subcollections
-    const goalsSnap = await db.collection('savingsGoals').where('user', '==', userId).get();
+    // 2. Delete contributions subcollection of each savings goal
     for (const goalDoc of goalsSnap.docs) {
       const contribSnap = await goalDoc.ref.collection('contributions').get();
       contribSnap.docs.forEach((cDoc) => refsToDelete.push(cDoc.ref));
-      refsToDelete.push(goalDoc.ref);
     }
 
+    // 3. Delete all Firestore data
     await deleteRefsInChunks(db, refsToDelete);
+
+    // 4. Delete stored receipt files (best effort: missing files must not block account deletion)
+    if (attachmentMeta.length > 0) {
+      try {
+        const storage = createReceiptStorage();
+        await Promise.all(
+          attachmentMeta.map((a) =>
+            storage.remove(a).catch((e) => console.warn('Receipt cleanup failed:', e.message))
+          )
+        );
+      } catch (e) {
+        console.warn('Receipt storage not available during account deletion:', e.message);
+      }
+    }
+
+    // 5. Delete the Firebase Auth user last, so a failure above can still be retried.
+    try {
+      await getAuth().deleteUser(userId);
+    } catch (authErr) {
+      if (authErr.code !== 'auth/user-not-found') {
+        console.error(`Firebase Auth delete failed for ${userId}:`, authErr.message);
+        return res.status(500).json({
+          message: 'Your data was deleted, but the login could not be removed. Please try again.',
+        });
+      }
+    }
 
     res.json({ message: 'Your account and all associated data have been permanently deleted.' });
   } catch (error) {

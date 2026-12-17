@@ -12,7 +12,7 @@ import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
 import { downloadReport } from '../utils/premiumPdf.js';
 import { getAuthHeaders, getFreshAuthHeaders, getFreshToken } from '../hooks/useAuth.js';
 import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
-import { PAYMENT_METHODS, useUpiDetails, errorFromResponse } from '../utils/upi.js';
+import { PAYMENT_METHODS, UPI_APPS, useUpiDetails, errorFromResponse, defaultTransactionAt } from '../utils/upi.js';
 import AtmSplitReceipt from '../components/AtmSplitReceipt.jsx';
 import {
   FileText,
@@ -393,13 +393,20 @@ export default function Reports() {
           detectedDate = new Date().toISOString().split('T')[0];
         }
 
+        const detectedRef = data.extracted?.reference || '';
+        const detectedTime = data.extracted?.time || '';
+        const detectedApp = UPI_APPS.includes(data.extracted?.app) ? data.extracted.app : '';
+
         setExtractedForm({
           merchant: guessedMerchant || 'Store / Merchant',
           amount: detectedAmount,
           date: detectedDate,
           category: data.extracted?.category || 'Food & Dining',
           paymentMethod: 'UPI',
-          description: guessedMerchant ? `Receipt from ${guessedMerchant}` : 'Scanned receipt expense'
+          description: guessedMerchant ? `Receipt from ${guessedMerchant}` : 'Scanned receipt expense',
+          upiRef: detectedRef,
+          time: detectedTime,
+          upiApp: detectedApp
         });
 
         if (detectedAmount) {
@@ -424,9 +431,21 @@ export default function Reports() {
 
   // Save the extracted expense to database
   // Fresh UPI fields whenever a new scanned receipt is loaded into the form.
-  // (These are typed by the user: nothing from the scanned image is used to fill them.)
+  // Transaction ID, date and time read by OCR fill the UPI fields; the user can still edit them.
   const hasScan = Boolean(extractedForm);
-  useEffect(() => { if (hasScan) scanUpi.reset(extractedForm.date); // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!hasScan) return;
+    const hasScannedUpi = Boolean(extractedForm.upiRef || extractedForm.time);
+    if (!hasScannedUpi) { scanUpi.reset(extractedForm.date); return; }
+    const fields = {
+      upiRef: extractedForm.upiRef || '',
+      transactionAt: extractedForm.time
+        ? `${extractedForm.date}T${extractedForm.time}`
+        : defaultTransactionAt(extractedForm.date),
+    };
+    if (extractedForm.upiApp) fields.app = extractedForm.upiApp;
+    scanUpi.load(fields);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasScan]);
 
   const handleSaveExtractedExpense = async (e) => {

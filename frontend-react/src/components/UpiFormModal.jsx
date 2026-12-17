@@ -103,7 +103,7 @@ export default function UpiFormModal({ isOpen, onClose, record, onSaved, onInspe
           <div className="form-group">
             <label className="form-label">Date &amp; Time *</label>
             <input type="datetime-local" className={`form-control${errors.transactionAt ? ' has-error' : ''}`} value={upi.transactionAt}
-              max={new Date(Date.now() + 5 * 60000).toISOString().slice(0, 16)} onChange={(e) => patch({ transactionAt: e.target.value })} />
+              max={toLocalInput(new Date(Date.now() + 5 * 60000))} onChange={(e) => patch({ transactionAt: e.target.value })} />
             {errors.transactionAt && <span className="upi-error">{errors.transactionAt}</span>}
           </div>
         </div>

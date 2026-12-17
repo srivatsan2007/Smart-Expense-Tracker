@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Modal from './Modal.jsx';
 import { AlertTriangle, Paperclip, X, Info } from './Icons.jsx';
 import {
-  PAYMENT_METHODS, LEGACY_PAYMENT_METHODS, UPI_APPS, UPI_STATUSES,
+  PAYMENT_METHODS, LEGACY_PAYMENT_METHODS, UPI_APPS, UPI_STATUSES, toLocalInput,
 } from '../utils/upi.js';
 import { formatINR } from '../utils/formatters.js';
 import '../css/page-upi.css';
@@ -166,7 +166,7 @@ export default function PaymentMethodFields({
             <div className="form-group">
               <label className="form-label">Date &amp; Time</label>
               <input type="datetime-local" className={`form-control${errors.transactionAt ? ' has-error' : ''}`}
-                value={upi.transactionAt} max={new Date(Date.now() + 5 * 60000).toISOString().slice(0, 16)}
+                value={upi.transactionAt} max={toLocalInput(new Date(Date.now() + 5 * 60000))}
                 onChange={(e) => patch({ transactionAt: e.target.value })} />
               {errors.transactionAt && <span className="upi-error">{errors.transactionAt}</span>}
             </div>

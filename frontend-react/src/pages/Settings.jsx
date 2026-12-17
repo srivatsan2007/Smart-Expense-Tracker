@@ -5,7 +5,7 @@ import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
 import { notify } from '../components/Toast.jsx';
 import { formatINR } from '../utils/formatters.js';
-import { getAuthHeaders, logoutUser } from '../hooks/useAuth.js';
+import { getAuthHeaders, getFreshAuthHeaders, logoutUser } from '../hooks/useAuth.js';
 import {
   Settings as SettingsIcon,
   IndianRupee,
@@ -486,23 +486,31 @@ export default function Settings() {
   };
 
   const deleteAccount = async () => {
+    if (deletingAccount) return;
     setDeletingAccount(true);
     try {
+      // Use a fresh ID token so a session older than 1 hour does not fail with 401
+      const headers = await getFreshAuthHeaders();
       const res = await fetch('/api/auth/profile', {
         method: 'DELETE',
-        headers: getAuthHeaders()
+        headers
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        setShowDeleteModal(false);
         notify('Your account and records have been deleted', 'info');
-        setTimeout(() => logoutUser(), 1000);
+        // logoutUser clears the token, user and all cached app data, then goes to /login
+        setTimeout(() => logoutUser(), 800);
+      } else if (res.status === 401) {
+        notify('Your session expired. Please sign in again, then delete your account.', 'error');
+        setDeletingAccount(false);
       } else {
         notify(data.message || 'Failed to delete account', 'error');
         setDeletingAccount(false);
       }
     } catch (error) {
       console.error('Account Deletion Error:', error);
-      notify('Error deleting account', 'error');
+      notify('Error deleting account. Check your connection and try again.', 'error');
       setDeletingAccount(false);
     }
   };

@@ -23,6 +23,12 @@ function parseUpiDate(text, fallbackDate) {
     const d = validDate(m[3], MONTHS[m[2].toLowerCase()], m[1]);
     if (d) return d;
   }
+  // Dec 12, 2026 (month first, some bank apps)
+  m = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b/i);
+  if (m) {
+    const d = validDate(m[3], MONTHS[m[1].toLowerCase()], m[2]);
+    if (d) return d;
+  }
   // 12/12/2026 or 12-12-2026 or 12/12/26
   m = t.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2}|\d{2})\b/);
   if (m) {
@@ -47,6 +53,25 @@ function parseUpiDate(text, fallbackDate) {
     if (!Number.isNaN(dt.getTime())) return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
   }
   return null;
+}
+
+// Reads a time such as "3:18 PM", "3:18PM" or "15:42" and returns "HH:MM" (24 hour).
+function parseUpiTime(text) {
+  const t = String(text || '');
+  const re = /\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\s*([ap]\.?\s?m\.?)?(?![a-z0-9])/gi;
+  let m;
+  let first = '';
+  while ((m = re.exec(t)) !== null) {
+    let h = Number(m[1]);
+    const min = Number(m[2]);
+    const ampm = m[3] ? m[3].toLowerCase().replace(/[^apm]/g, '') : '';
+    if (ampm === 'pm' && h < 12) h += 12;
+    if (ampm === 'am' && h === 12) h = 0;
+    const value = `${pad(h)}:${pad(min)}`;
+    if (ampm) return value; // a time with AM/PM is the most reliable
+    if (!first) first = value;
+  }
+  return first;
 }
 
 function parseUpiAmount(text) {
@@ -161,15 +186,25 @@ function parseUpiMerchant(text) {
 
 function parseUpiReference(text) {
   const t = String(text || '');
-  const re = /\b(?:utr|ref(?:erence)?|txn|transaction|order)\s*(?:id|no\.?|number)?\s*[:#-]?\s*([A-Za-z0-9]{8,24})\b/gi;
+  // A label such as "UTR", "Transaction ID", "Ref No", "Txn ID", "RRN" or "Order No".
+  // The value may be on the same line or on the next line, and may contain spaces or dashes.
+  const labelRe = /\b(?:utr|rrn|ref(?:erence)?|txn|transaction|order)\b[\s.]*(?:id|no\.?|number|ref(?:erence)?)?\s*[:#-]?/gi;
   let m;
-  while ((m = re.exec(t)) !== null) {
-    const token = m[1];
+  while ((m = labelRe.exec(t)) !== null) {
+    const after = t.slice(m.index + m[0].length).replace(/^[\s:.#-]+/, '');
+    const tokenMatch = after.match(/^([A-Za-z0-9][A-Za-z0-9\s-]{5,45})/);
+    if (!tokenMatch) continue;
+    const token = tokenMatch[1]
+      .split(/\r?\n/)[0]
+      .replace(/[\s-]+/g, '')
+      .replace(/[.,;:]+$/, '');
     // Reference values contain a long digit run. This skips words like "Transaction Successful".
-    if (/\d{6,}/.test(token)) return token;
+    if (!/\d{6,}/.test(token)) continue;
+    if (/^[A-Za-z0-9/._]{6,35}$/.test(token)) return token.toUpperCase();
   }
-  const long = t.match(/\b\d{12}\b/);
-  if (long) return long[0];
+  // A 12-digit UTR printed without a label (GPay / PhonePe), spaces allowed.
+  const bare = t.match(/(?<!\d)(\d{4})[ -]?(\d{4})[ -]?(\d{4})(?!\d)/);
+  if (bare) return `${bare[1]}${bare[2]}${bare[3]}`;
   return '';
 }
 
@@ -209,6 +244,7 @@ function parseUpiScreenshot(text, opts = {}) {
   const direction = detectDirection(cleanText);
   const merchant = parseUpiMerchant(cleanText);
   const date = parseUpiDate(cleanText, opts.fallbackDate || null);
+  const time = parseUpiTime(cleanText);
   const reference = parseUpiReference(cleanText);
   const app = detectUpiApp(cleanText);
   const category = guessUpiCategory(cleanText);
@@ -224,6 +260,7 @@ function parseUpiScreenshot(text, opts = {}) {
   return {
     amount,
     date,
+    time,
     merchant,
     category,
     direction,
@@ -234,4 +271,4 @@ function parseUpiScreenshot(text, opts = {}) {
   };
 }
 
-module.exports = { parseUpiScreenshot, parseUpiAmount, parseUpiDate, parseUpiMerchant, detectDirection, parseUpiReference, detectUpiApp, guessUpiCategory };
+module.exports = { parseUpiScreenshot, parseUpiAmount, parseUpiDate, parseUpiTime, parseUpiMerchant, detectDirection, parseUpiReference, detectUpiApp, guessUpiCategory };
