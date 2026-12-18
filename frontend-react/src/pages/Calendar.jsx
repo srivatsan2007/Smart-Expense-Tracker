@@ -490,8 +490,8 @@ export default function FinancialCalendar() {
       <div className="calendar-page-grid">
         {/* Page Header */}
         <PageHeader
-          title="Automatic Financial Calendar"
-          subtitle="Real-time schedule of recorded expenses, upcoming bills, payment due dates, and completed settlements."
+          title="Calendar"
+          subtitle="View your financial activities"
           actions={
             <div style={{ display: 'flex', gap: 10 }}>
               <button

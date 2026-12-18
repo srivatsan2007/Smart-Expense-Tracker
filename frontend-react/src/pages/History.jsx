@@ -258,7 +258,7 @@ export default function History() {
     <Layout title="Monthly History - RupeeRise" active="history">
       <PageHeader
         title="Monthly History"
-        subtitle="Salary and expenses reset on the 1st of every month. Past months are kept here."
+        subtitle="Your financial overview"
       />
 
       {loading ? (

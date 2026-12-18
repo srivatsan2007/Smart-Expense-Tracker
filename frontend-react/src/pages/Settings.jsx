@@ -26,7 +26,8 @@ import {
   Info,
   Download,
   Sun,
-  Moon
+  Moon,
+  ChevronRight
 } from '../components/Icons.jsx';
 import {
   isPushNotificationSupported,
@@ -521,8 +522,8 @@ export default function Settings() {
   return (
     <Layout title="Settings & Notifications - RupeeRise" active="settings">
       <PageHeader
-        title="Settings & Notification Preferences"
-        subtitle="Manage spending thresholds, real-time background push alerts, reminder schedules, and user profile"
+        title="Settings"
+        subtitle="Customize your experience"
       />
 
       {/* Dynamic Alert Banner */}
@@ -577,6 +578,23 @@ export default function Settings() {
           </div>
         </div>
       )}
+
+      {/* Mobile profile banner (reference) */}
+      <div
+        className="mobile-only rr-settings-profile-banner"
+        onClick={() => document.getElementById('profile')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        role="button"
+        tabIndex={0}
+      >
+        <div className="rr-settings-avatar">
+          {(profile.name || 'U').charAt(0).toUpperCase()}
+        </div>
+        <div className="rr-settings-profile-info">
+          <div className="rr-settings-profile-name">{profile.name || 'User'}</div>
+          <div className="rr-settings-profile-email">{profile.email}</div>
+        </div>
+        <ChevronRight size={20} className="rr-settings-profile-chevron" />
+      </div>
 
       <div
         className="settings-columns-grid"

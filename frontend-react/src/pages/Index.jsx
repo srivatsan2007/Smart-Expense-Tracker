@@ -21,10 +21,12 @@ export default function Index() {
   useEffect(() => {
     document.title = 'RupeeRise — Track Smarter. Save Better. Rise Higher.';
     const timer = setTimeout(() => setSplashHidden(true), 800);
-    // Already logged in? go straight to the dashboard
-    if (localStorage.getItem('token')) {
-      navigate('/dashboard');
-    }
+    // Validate the real session (not just a cached token) before redirecting
+    import('../hooks/useAuth.js').then(({ autoDetectAndLogin }) => {
+      autoDetectAndLogin().then((res) => {
+        if (res && res.success) navigate('/dashboard');
+      }).catch(() => {});
+    }).catch(() => {});
     // Register Service Worker
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker

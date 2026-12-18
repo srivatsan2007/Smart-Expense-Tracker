@@ -662,8 +662,8 @@ export default function Reports() {
     <Layout title="Reports & AI Scanner - RupeeRise" active="reports">
       {/* Page Header */}
       <PageHeader
-        title="Reports & AI Scanner"
-        subtitle="Analyze your finances, export reports, and scan receipts."
+        title="Reports"
+        subtitle="Insights & analytics"
       />
 
       {/* Mobile Monthly Analytics Summary (hidden on desktop) */}

@@ -8,21 +8,22 @@ export default function MobileHeader({ user }) {
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
   const [billAlerts, setBillAlerts] = useState([]);
-  const [serverNotifs, setServerNotifs] = useState([]);
+  const serverNotifs = [];
 
   const firstName = user?.name ? user.name.trim().split(/\s+/)[0] : '';
   const initials = user?.name
     ? user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
     : 'RR';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning!' : hour < 17 ? 'Good Afternoon!' : 'Good Evening!';
 
   const loadAlerts = async () => {
     const token = localStorage.getItem('token');
     if (!token) return;
     try {
       const headers = getAuthHeaders();
-      const [billRes, notifRes] = await Promise.all([
+      const [billRes] = await Promise.all([
         fetch('/api/bills', { headers }).catch(() => null),
-        fetch('/api/notifications', { headers }).catch(() => null),
       ]);
 
       if (billRes && billRes.ok) {
@@ -42,10 +43,6 @@ export default function MobileHeader({ user }) {
         setBillAlerts(upcoming);
       }
 
-      if (notifRes && notifRes.ok) {
-        const list = await notifRes.json();
-        setServerNotifs(Array.isArray(list) ? list.filter((n) => !n.read).slice(0, 6) : []);
-      }
     } catch {
       // Fail quietly if offline
     }
@@ -73,8 +70,9 @@ export default function MobileHeader({ user }) {
             <div className="mobile-header-appname">
               Rupee<span>Rise</span>
             </div>
+            <div className="mobile-header-tagline">Track • Plan • Grow</div>
             <div className="mobile-header-welcome">
-              {firstName ? `Welcome back, ${firstName}` : 'Welcome to RupeeRise'}
+              {user?.name ? `${greeting} ${user.name}` : greeting}
             </div>
           </div>
         </Link>

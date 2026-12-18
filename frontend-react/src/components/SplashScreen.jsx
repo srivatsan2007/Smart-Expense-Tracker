@@ -1,33 +1,20 @@
 import { useEffect, useState } from 'react';
 
 export default function SplashScreen({ forceShow = false, onFinish }) {
-  const [visible, setVisible] = useState(() => {
-    if (forceShow) return true;
-    // Show splash screen on first visit of session
-    return !sessionStorage.getItem('rupeerise_splash_shown');
-  });
+  const [visible, setVisible] = useState(true);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    if (!visible) return;
-
-    // Timer to start fade out
-    const fadeTimer = setTimeout(() => {
-      setFading(true);
-    }, 1400);
-
-    // Timer to completely unmount
+    const fadeTimer = setTimeout(() => setFading(true), 1500);
     const finishTimer = setTimeout(() => {
       setVisible(false);
-      sessionStorage.setItem('rupeerise_splash_shown', 'true');
       if (onFinish) onFinish();
-    }, 1800);
-
+    }, 2000);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(finishTimer);
     };
-  }, [visible, onFinish]);
+  }, [onFinish]);
 
   if (!visible) return null;
 
@@ -37,54 +24,55 @@ export default function SplashScreen({ forceShow = false, onFinish }) {
         position: 'fixed',
         inset: 0,
         zIndex: 99999,
-        background: 'linear-gradient(135deg, #0d1e17 0%, #061510 50%, #082117 100%)',
+        background: 'linear-gradient(180deg, #FAFCF7 0%, #DDF1DF 100%)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         padding: 24,
         opacity: fading ? 0 : 1,
-        transition: 'opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1)',
+        transition: 'opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1)',
         pointerEvents: fading ? 'none' : 'auto',
+        overflow: 'hidden',
       }}
     >
-      {/* Background ambient glow */}
-      <div
-        style={{
-          position: 'absolute',
-          width: 380,
-          height: 380,
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(61, 139, 80, 0.18) 0%, rgba(53, 94, 59, 0.08) 50%, transparent 70%)',
-          filter: 'blur(40px)',
-          animation: 'pulseGlow 2.5s infinite alternate ease-in-out',
-          pointerEvents: 'none',
-        }}
-      />
+      {/* Botanical leaves bottom corners */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 200 200"
+        style={{ position: 'absolute', bottom: -20, left: -30, width: 160, height: 160, opacity: 0.35 }}
+      >
+        <path d="M10 190 C 60 150, 120 120, 190 10" stroke="#26834F" strokeWidth="2" fill="none" />
+        <path d="M10 190 C 40 160, 90 140, 150 60" stroke="#174C37" strokeWidth="1.5" fill="none" />
+      </svg>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 200 200"
+        style={{ position: 'absolute', bottom: -20, right: -30, width: 160, height: 160, opacity: 0.35, transform: 'scaleX(-1)' }}
+      >
+        <path d="M10 190 C 60 150, 120 120, 190 10" stroke="#26834F" strokeWidth="2" fill="none" />
+        <path d="M10 190 C 40 160, 90 140, 150 60" stroke="#174C37" strokeWidth="1.5" fill="none" />
+      </svg>
 
-      {/* Centered Logo & Branding */}
       <div
         style={{
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           textAlign: 'center',
-          position: 'relative',
-          zIndex: 1,
           animation: 'splashFadeIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards',
         }}
       >
-        {/* Logo Image */}
         <div
           style={{
-            width: 110,
-            height: 110,
-            borderRadius: 28,
+            width: 104,
+            height: 104,
+            borderRadius: 26,
             overflow: 'hidden',
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45), 0 0 30px rgba(16, 185, 129, 0.3)',
-            background: '#ffffff',
+            background: '#FFFFFF',
             padding: 8,
-            marginBottom: 20,
+            marginBottom: 18,
+            boxShadow: '0 16px 40px rgba(23, 76, 55, 0.18)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -93,59 +81,59 @@ export default function SplashScreen({ forceShow = false, onFinish }) {
           <img
             src="/images/rupeerise-logo.png"
             alt="RupeeRise Logo"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              display: 'block',
-            }}
+            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           />
         </div>
 
-        {/* Brand Name */}
         <h1
           style={{
             fontSize: 'clamp(2rem, 5vw, 2.6rem)',
             fontWeight: 800,
             letterSpacing: '-0.02em',
-            color: '#FFFFFF',
+            color: '#174C37',
             margin: '0 0 6px 0',
-            textShadow: '0 2px 10px rgba(0,0,0,0.5)',
           }}
         >
-          Rupee<span style={{ color: '#10B981' }}>Rise</span>
+          Rupee<span style={{ color: '#26834F' }}>Rise</span>
         </h1>
 
-        {/* Tagline */}
         <p
           style={{
             fontSize: 'clamp(0.85rem, 2.5vw, 0.95rem)',
-            color: '#94a3b8',
+            color: '#26834F',
             letterSpacing: '0.04em',
-            margin: '0 0 28px 0',
-            fontWeight: 500,
+            margin: '0 0 8px 0',
+            fontWeight: 600,
           }}
         >
-          Track Smarter. Save Better. Rise Higher.
+          Track • Plan • Grow
         </p>
 
-        {/* Minimal Animated Progress Bar */}
+        <p
+          style={{
+            fontSize: 'clamp(0.8rem, 2.2vw, 0.9rem)',
+            color: '#778078',
+            margin: '0 0 28px 0',
+          }}
+        >
+          Your Smart Expense Tracker
+        </p>
+
         <div
           style={{
             width: 180,
             height: 4,
             borderRadius: 999,
-            background: 'rgba(255, 255, 255, 0.1)',
+            background: 'rgba(23, 76, 55, 0.12)',
             overflow: 'hidden',
-            position: 'relative',
           }}
         >
           <div
             style={{
               height: '100%',
               borderRadius: 999,
-              background: 'linear-gradient(90deg, #355E3B, #DDF2C1)',
-              animation: 'splashBar 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+              background: 'linear-gradient(90deg, #174C37, #26834F)',
+              animation: 'splashBar 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards',
             }}
           />
         </div>
@@ -153,35 +141,13 @@ export default function SplashScreen({ forceShow = false, onFinish }) {
 
       <style>{`
         @keyframes splashFadeIn {
-          from {
-            opacity: 0;
-            transform: scale(0.92) translateY(12px);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1) translateY(0);
-          }
+          from { opacity: 0; transform: scale(0.92) translateY(12px); }
+          to { opacity: 1; transform: scale(1) translateY(0); }
         }
         @keyframes splashBar {
-          0% {
-            width: 0%;
-          }
-          60% {
-            width: 75%;
-          }
-          100% {
-            width: 100%;
-          }
-        }
-        @keyframes pulseGlow {
-          from {
-            transform: scale(0.95);
-            opacity: 0.6;
-          }
-          to {
-            transform: scale(1.15);
-            opacity: 1;
-          }
+          0% { width: 0%; }
+          60% { width: 75%; }
+          100% { width: 100%; }
         }
       `}</style>
     </div>

@@ -1,67 +1,75 @@
 :root {
-  /* Theme style from GreenStash (Pool-Of-Tears), MIT License,
-     Copyright (c) 2022 - Present Starry Shivam. Material 3 green palette. */
-  --color-primary: #316A42;
-  --color-primary-hover: #285737;
-  --color-accent: #B3F1BE;
-  --color-forest: #00210C;
-  --color-background: #F6FBF3;
+  /* RupeeRise Premium Fintech palette (Green + Light) */
+  --rr-forest: #174C37;
+  --rr-green: #26834F;
+  --rr-mint: #D9F0DF;
+  --rr-warm-white: #F7F8F2;
+  --rr-sage: #DCE8DC;
+  --rr-charcoal: #252D29;
+  --rr-coral: #E9A0A0;
+  --rr-card: #FFFFFF;
+
+  --color-primary: #174C37;
+  --color-primary-hover: #123E2C;
+  --color-accent: #D9F0DF;
+  --color-forest: #174C37;
+  --color-background: #F7F8F2;
   --color-surface: #FFFFFF;
-  --color-surface-light: #EBEFE7;
-  --color-text: #181D18;
-  --color-text-muted: #414941;
-  --color-border: #C1C9BF;
-  --color-success: #316A42;
-  --color-warning: #8F5E00;
-  --color-danger: #BA1A1A;
+  --color-surface-light: #DCE8DC;
+  --color-text: #252D29;
+  --color-text-muted: #5C6660;
+  --color-border: #DCE8DC;
+  --color-success: #26834F;
+  --color-warning: #A66A12;
+  --color-danger: #B85555;
 
   /* Aliased Core Tokens */
-  --primary-color: #316A42;
-  --primary-hover: #285737;
-  --primary-light: #D3E8D3;
-  --primary-border: rgba(49, 106, 66, 0.22);
-  --primary-ring: rgba(49, 106, 66, 0.25);
-  --secondary-color: #506352;
+  --primary-color: #174C37;
+  --primary-hover: #123E2C;
+  --primary-light: #D9F0DF;
+  --primary-border: rgba(23, 76, 55, 0.22);
+  --primary-ring: rgba(23, 76, 55, 0.2);
+  --secondary-color: #26834F;
 
-  --bg-color: #F6FBF3;
-  --bg-main: #F6FBF3;
+  --bg-color: #F7F8F2;
+  --bg-main: #F7F8F2;
   --card-bg: #FFFFFF;
-  --card-border: #E5EAE2;
-  --card-shadow: 0 1px 2px 0 rgba(24, 29, 24, 0.05);
-  --card-shadow-hover: 0 6px 16px -4px rgba(24, 29, 24, 0.10);
+  --card-border: #E4EBE1;
+  --card-shadow: 0 2px 10px 0 rgba(23, 76, 55, 0.05);
+  --card-shadow-hover: 0 8px 22px -6px rgba(23, 76, 55, 0.12);
 
-  --text-color: #181D18;
-  --text-secondary: #414941;
-  --text-muted: #717971;
+  --text-color: #252D29;
+  --text-secondary: #4A5550;
+  --text-muted: #7A8580;
 
-  --success-color: #316A42;
-  --success-light: #D3E8D3;
-  --success-border: rgba(49, 106, 66, 0.25);
+  --success-color: #26834F;
+  --success-light: #D9F0DF;
+  --success-border: rgba(38, 131, 79, 0.25);
 
-  --danger-color: #BA1A1A;
-  --danger-light: #FFDAD6;
-  --danger-border: rgba(186, 26, 26, 0.25);
+  --danger-color: #B85555;
+  --danger-light: #FBE9E9;
+  --danger-border: rgba(233, 160, 160, 0.65);
 
-  --warning-color: #8F5E00;
-  --warning-light: #FFE7C2;
-  --warning-border: rgba(143, 94, 0, 0.25);
+  --warning-color: #A66A12;
+  --warning-light: #FBF0DC;
+  --warning-border: rgba(166, 106, 18, 0.25);
 
-  --sidebar-bg: #F0F5ED;
-  --sidebar-border: #DDE5DA;
-  --sidebar-hover: rgba(49, 106, 66, 0.08);
-  --sidebar-text: #181D18;
-  --sidebar-text-muted: #414941;
+  --sidebar-bg: #FFFFFF;
+  --sidebar-border: #E4EBE1;
+  --sidebar-hover: rgba(23, 76, 55, 0.06);
+  --sidebar-text: #252D29;
+  --sidebar-text-muted: #5C6660;
 
   --input-bg: #FFFFFF;
-  --input-border: #C1C9BF;
+  --input-border: #D5E0D3;
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
   --radius-full: 9999px;
 
-  --card-radius: 22px;
-  --border-color: #C1C9BF;
+  --card-radius: 24px;
+  --border-color: #DCE8DC;
 
   --font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-number: 'Konkhmer Sleokchher', 'Poppins', sans-serif;

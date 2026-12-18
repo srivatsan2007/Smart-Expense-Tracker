@@ -212,11 +212,21 @@ export default function Salary() {
     }
   };
 
+  const latestSalary = useMemo(() => {
+    const list = [...salaries].sort((a, b) => {
+      const ya = Number(a.year) || 0;
+      const yb = Number(b.year) || 0;
+      if (ya !== yb) return yb - ya;
+      return (MONTHS.indexOf(b.month) || 0) - (MONTHS.indexOf(a.month) || 0);
+    });
+    return list[0] || null;
+  }, [salaries]);
+
   return (
     <Layout title="Salary - RupeeRise" active="salary">
       <PageHeader
-        title="Salary & Income Management"
-        subtitle={`Income for ${MONTHS[new Date().getMonth()]} ${new Date().getFullYear()}. This page starts from zero every month; past months are in Monthly History.`}
+        title="Salary Records"
+        subtitle="Your salary history"
         action={
           <button
             type="button"
@@ -231,6 +241,18 @@ export default function Salary() {
           </button>
         }
       />
+
+      {/* Last Salary Hero Card (from the latest backend salary record) */}
+      {!loading && latestSalary && (
+        <div className="rr-salary-hero">
+          <div>
+            <span className="rr-salary-hero-label">Last Salary</span>
+            <strong>{formatINR(latestSalary.amount)}</strong>
+            <span className="rr-salary-hero-date">{latestSalary.month} {latestSalary.year}</span>
+          </div>
+          <span className="rr-salary-hero-icon"><Wallet size={26} /></span>
+        </div>
+      )}
 
       {/* Stats Overview */}
       <div className="stats-grid">
@@ -440,6 +462,16 @@ export default function Salary() {
             </div>
           </>
         )}
+      </div>
+
+      {/* Savings Tip Card */}
+      <div className="rr-card rr-tip-card">
+        <span className="rr-tip-icon"><TrendingUp size={18} /></span>
+        <div>
+          <strong>Tip</strong>
+          <p>Save a portion of your salary to reach your goals faster.</p>
+        </div>
+        <Link to="/savings-goals" className="rr-view-all">Goals</Link>
       </div>
 
       {/* Add Salary Modal */}

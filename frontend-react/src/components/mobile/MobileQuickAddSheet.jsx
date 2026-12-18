@@ -21,8 +21,8 @@ export default function MobileQuickAddSheet({ isOpen, onClose, currentPath }) {
       label: 'Add Expense',
       desc: 'Log daily or monthly spend',
       icon: Receipt,
-      color: '#C24141',
-      bg: 'rgba(194, 65, 65, 0.12)',
+      color: '#B85555',
+      bg: '#FBE9E9',
       onClick: () => triggerAction('add-expense', '/expenses', ['dashboard', 'expenses']),
     },
     {
@@ -30,8 +30,8 @@ export default function MobileQuickAddSheet({ isOpen, onClose, currentPath }) {
       label: 'Add Income',
       desc: 'Record incoming earnings',
       icon: TrendingUp,
-      color: '#3D8B50',
-      bg: 'rgba(61, 139, 80, 0.12)',
+      color: '#174C37',
+      bg: '#D9F0DF',
       onClick: () => triggerAction('add-income', '/salary', ['dashboard', 'salary']),
     },
     {
@@ -39,8 +39,8 @@ export default function MobileQuickAddSheet({ isOpen, onClose, currentPath }) {
       label: 'Add Bill',
       desc: 'Schedule due-date reminder',
       icon: CalendarCheck,
-      color: '#B7791F',
-      bg: 'rgba(183, 121, 31, 0.12)',
+      color: '#A66A12',
+      bg: '#FBF0DC',
       onClick: () => triggerAction('add-bill', '/bills', ['dashboard', 'bills']),
     },
     {
@@ -48,8 +48,8 @@ export default function MobileQuickAddSheet({ isOpen, onClose, currentPath }) {
       label: 'Record Salary',
       desc: 'Add monthly paycheck entry',
       icon: Wallet,
-      color: '#355E3B',
-      bg: 'rgba(53, 94, 59, 0.12)',
+      color: '#26834F',
+      bg: '#DCE8DC',
       onClick: () => triggerAction('add-salary', '/salary', ['dashboard', 'salary']),
     },
   ];

@@ -12,7 +12,10 @@ const Login = lazy(() => import('./pages/Login.jsx'));
 const QrGenerator = lazy(() => import('./pages/QrGenerator.jsx'));
 const QrScanner = lazy(() => import('./pages/QrScanner.jsx'));
 const Receipt = lazy(() => import('./pages/Receipt.jsx'));
-const Register = lazy(() => import('./pages/Register.jsx'));
+const Register = lazy(() => import('./pages/PersonalDetails.jsx'));
+const CreateAccount = lazy(() => import('./pages/CreateAccount.jsx'));
+const VerifyOtp = lazy(() => import('./pages/VerifyOtp.jsx'));
+const EmailVerified = lazy(() => import('./pages/EmailVerified.jsx'));
 const Reports = lazy(() => import('./pages/Reports.jsx'));
 const Salary = lazy(() => import('./pages/Salary.jsx'));
 const SavingsGoals = lazy(() => import('./pages/SavingsGoals.jsx'));
@@ -64,6 +67,9 @@ export default function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/register/account" element={<CreateAccount />} />
+          <Route path="/register/verify" element={<VerifyOtp />} />
+          <Route path="/register/success" element={<EmailVerified />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/terms.html" element={<Navigate to="/terms" replace />} />
           <Route path="/qr-generator" element={<QrGenerator />} />

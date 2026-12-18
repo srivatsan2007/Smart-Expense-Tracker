@@ -1,0 +1,1129 @@
+/* =========================================================================
+   RUPEERISE — PREMIUM PAGE STYLING (matches the approved reference)
+   Applied on top of existing page styles. Visual only.
+   ========================================================================= */
+
+/* ---------- Shared page header ---------- */
+.page-header {
+  margin-bottom: 16px;
+}
+
+.page-header-info h1 {
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-color);
+  margin-bottom: 2px;
+}
+
+.page-header-info p {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.page-header-actions {
+  gap: 8px;
+}
+
+.page-header-actions .btn {
+  border-radius: 999px;
+}
+
+/* ---------- Shared cards ---------- */
+.dashboard-grid {
+  gap: 16px;
+}
+
+.glass-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  box-shadow: var(--card-shadow);
+}
+
+/* ---------- Segmented pills (tabs / filters) ---------- */
+.upi-tabs {
+  background: transparent;
+  border: none;
+  padding: 0;
+  gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.upi-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.upi-tab {
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.upi-tab.active {
+  background: #174C37;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .upi-tab.active {
+  background: #B3F1BE;
+  color: #10231A;
+}
+
+/* Buttons that act as filter pills inside .mobile-filter-scroll */
+.mobile-filter-scroll .btn,
+.calendar-filter-chips .calendar-filter-chip {
+  border-radius: 999px;
+}
+
+.calendar-filter-chip {
+  background: #FFFFFF;
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 0.76rem;
+  padding: 7px 14px;
+}
+
+.calendar-filter-chip.active {
+  background: #174C37;
+  border-color: #174C37;
+  color: #FFFFFF;
+}
+
+/* ---------- Expenses page ---------- */
+.rr-exp-overview {
+  padding: 16px;
+}
+
+.rr-exp-overview .rr-card-head {
+  margin-bottom: 10px;
+}
+
+.rr-exp-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.rr-exp-donut {
+  height: 170px;
+  margin-bottom: 0;
+}
+
+.rr-exp-donut .rr-donut-center {
+  padding: 0 34px;
+}
+
+.rr-exp-donut .rr-donut-center strong {
+  font-size: 0.8rem;
+}
+
+.rr-exp-overview .rr-cat-row {
+  padding: 7px 0;
+  font-size: 0.78rem;
+}
+
+.rr-exp-overview .rr-cat-pct {
+  font-size: 0.66rem;
+  padding: 1px 7px;
+}
+
+/* ---------- Bills page ---------- */
+.mobile-cards-list {
+  padding: 10px;
+  gap: 10px;
+}
+
+.mobile-tx-card {
+  background: #FFFFFF;
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: 0 2px 8px rgba(23, 76, 55, 0.04);
+}
+
+[data-theme="dark"] .mobile-tx-card {
+  background: var(--card-bg);
+}
+
+.mobile-tx-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.mobile-tx-amount {
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.mobile-tx-footer {
+  border-top: 1px dashed var(--card-border);
+}
+
+.mobile-tx-card .btn-success {
+  background: #174C37;
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+
+/* ---------- Salary page ---------- */
+.rr-salary-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 22px;
+  background: linear-gradient(140deg, #1B5A41 0%, #174C37 55%, #123E2C 100%);
+  color: #FFFFFF;
+  box-shadow: 0 14px 28px -14px rgba(23, 76, 55, 0.55);
+  margin-bottom: 16px;
+  position: relative;
+  overflow: hidden;
+}
+
+.rr-salary-hero::after {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: -50px;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: rgba(217, 240, 223, 0.1);
+}
+
+.rr-salary-hero > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rr-salary-hero-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.rr-salary-hero strong {
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  word-break: break-word;
+}
+
+.rr-salary-hero-date {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.rr-salary-hero-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rr-tip-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin-top: 16px;
+  border-radius: 18px;
+}
+
+.rr-tip-card .rr-tip-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #FBF0DC;
+  color: #A66A12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rr-tip-card div {
+  flex: 1;
+  min-width: 0;
+}
+
+.rr-tip-card strong {
+  font-size: 0.85rem;
+  color: var(--text-color);
+}
+
+.rr-tip-card p {
+  margin: 2px 0 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* ---------- Calendar ---------- */
+.calendar-page-grid {
+  gap: 14px;
+}
+
+.calendar-top-bar {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 0;
+}
+
+.calendar-month-title {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text-color);
+}
+
+.calendar-grid-card,
+.calendar-day-panel {
+  border-radius: 20px;
+}
+
+.calendar-month-grid {
+  gap: 4px;
+}
+
+.calendar-day-cell {
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+}
+
+.calendar-day-cell.today .day-number-badge {
+  background: #D9F0DF;
+  color: #174C37;
+}
+
+.calendar-day-cell.selected {
+  background: #D9F0DF;
+  border: 1px solid #B9DEC5;
+}
+
+.calendar-day-cell.selected .day-number-badge {
+  background: #174C37;
+  color: #FFFFFF;
+}
+
+.calendar-weekdays-header div {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.day-item-card {
+  background: #F7F8F2;
+  border-color: var(--card-border);
+  border-radius: 14px;
+}
+
+/* ---------- Savings Goals ---------- */
+.rr-goal-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.rr-goal-ring {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rr-goal-ring-inner {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--card-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.rr-goal-ring-inner strong {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--text-color);
+  line-height: 1;
+}
+
+.rr-goal-ring-inner span {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rr-goal-hero-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rr-goal-hero-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.rr-goal-hero-info strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-color);
+  word-break: break-word;
+}
+
+.rr-goal-hero-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.rr-goal-hero-info .btn {
+  margin-top: 6px;
+  padding: 8px 16px;
+  font-size: 0.8rem;
+}
+
+.savings-goals-grid {
+  gap: 14px !important;
+  margin-top: 0 !important;
+}
+
+.savings-goals-grid > .glass-card {
+  border-radius: 20px;
+  padding: 16px !important;
+}
+
+/* ---------- Monthly History ---------- */
+.history-month-card,
+.dashboard-grid > div[style*="grid-template-columns: repeat(auto-fill"] > button {
+  border-radius: 18px !important;
+}
+
+/* ---------- Reports ---------- */
+.reports-workspace-grid {
+  gap: 16px !important;
+  grid-template-columns: 1fr !important;
+}
+
+.glass-card h3 {
+  color: var(--text-color);
+}
+
+/* ---------- UPI Transactions ---------- */
+.upi-summary {
+  gap: 10px;
+}
+
+.upi-summary .glass-card {
+  border-radius: 18px;
+  padding: 14px 16px;
+  border-left-width: 4px;
+}
+
+.upi-summary .value {
+  font-family: var(--font-family);
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text-color);
+}
+
+.upi-card {
+  border-radius: 16px;
+  padding: 13px 14px;
+  background: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(23, 76, 55, 0.04);
+}
+
+[data-theme="dark"] .upi-card {
+  background: var(--card-bg);
+}
+
+.upi-card strong {
+  font-size: 0.88rem;
+  color: var(--text-color);
+}
+
+.upi-card .amt-in,
+.upi-card .amt-out {
+  font-weight: 800;
+}
+
+/* ---------- Settings ---------- */
+.settings-columns-grid {
+  grid-template-columns: 1fr !important;
+  gap: 16px !important;
+}
+
+.settings-columns-grid .glass-card {
+  border-radius: 20px;
+}
+
+.settings-columns-grid h3 {
+  font-size: 1.02rem !important;
+  font-weight: 700 !important;
+}
+
+.settings-columns-grid .form-control {
+  border-radius: 12px;
+}
+
+/* ---------- Mobile refinements (<= 992px) ---------- */
+@media (max-width: 992px) {
+  .page-header {
+    margin-bottom: 14px !important;
+    gap: 10px !important;
+  }
+
+  .page-header-info h1 {
+    font-size: 1.35rem !important;
+  }
+
+  .page-header-info p {
+    font-size: 0.78rem !important;
+  }
+
+  .page-header-actions {
+    flex-wrap: wrap;
+  }
+
+  .page-header-actions .btn {
+    padding: 8px 12px !important;
+    font-size: 0.78rem !important;
+  }
+
+  .dashboard-grid {
+    gap: 14px !important;
+  }
+
+  .glass-card {
+    padding: 14px !important;
+    border-radius: 20px !important;
+  }
+
+  /* expense overview */
+  .rr-exp-overview {
+    padding: 14px !important;
+  }
+
+  .rr-exp-donut {
+    height: 150px;
+  }
+
+  .rr-exp-donut .rr-donut-center {
+    padding: 0 26px;
+  }
+
+  /* summary grids: 2 compact cards like the reference */
+  .stat-grid,
+  .stats-grid {
+    gap: 10px !important;
+  }
+
+  .stat-card {
+    border-radius: 18px !important;
+    box-shadow: 0 2px 8px rgba(23, 76, 55, 0.05);
+  }
+
+  /* Bills: filter pills row */
+  .mobile-filter-scroll .btn {
+    padding: 7px 14px !important;
+    font-size: 0.78rem !important;
+  }
+
+  /* Tables -> cards look already used on mobile */
+  .mobile-cards-list {
+    padding: 8px !important;
+  }
+
+  /* Salary hero */
+  .rr-salary-hero {
+    padding: 18px;
+    border-radius: 20px;
+  }
+
+  .rr-salary-hero strong {
+    font-size: 1.65rem;
+  }
+
+  .rr-tip-card {
+    margin-top: 14px;
+    border-radius: 16px;
+  }
+
+  /* Calendar */
+  .calendar-day-panel {
+    padding: 14px !important;
+    border-radius: 18px !important;
+    position: static !important;
+  }
+
+  .calendar-grid-card {
+    padding: 12px !important;
+    border-radius: 20px !important;
+  }
+
+  .calendar-day-cell {
+    min-height: 52px !important;
+    border-radius: 10px;
+  }
+
+  .calendar-chip {
+    border-left-width: 2px !important;
+    padding: 1px 4px !important;
+    font-size: 0.58rem !important;
+  }
+
+  .calendar-filters-bar {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .calendar-filter-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .calendar-filter-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .calendar-filter-chip {
+    flex-shrink: 0;
+  }
+
+  /* Savings */
+  .rr-goal-hero {
+    padding: 16px !important;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .rr-goal-ring {
+    width: 100px;
+    height: 100px;
+  }
+
+  .rr-goal-ring-inner {
+    width: 74px;
+    height: 74px;
+  }
+
+  .rr-goal-ring-inner strong {
+    font-size: 1.15rem;
+  }
+
+  .savings-goals-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* History month cards */
+  .dashboard-grid > div[style*="grid-template-columns: repeat(auto-fill"] {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+  }
+
+  .dashboard-grid > div[style*="grid-template-columns: repeat(auto-fill"] > button {
+    padding: 12px !important;
+  }
+
+  /* UPI summary compact 2 cols */
+  .upi-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .upi-summary .glass-card {
+    padding: 12px !important;
+    border-left-width: 3px !important;
+  }
+
+  .upi-summary .value {
+    font-size: 1.02rem;
+  }
+
+  .upi-summary .sub {
+    font-size: 0.68rem;
+  }
+
+  .upi-filters {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+
+  .upi-card {
+    border-radius: 14px;
+  }
+
+  /* Settings */
+  .settings-columns-grid .glass-card {
+    padding: 14px !important;
+  }
+
+  /* Reports workspace single column */
+  .reports-workspace-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .desktop-only {
+    display: none !important;
+  }
+}
+
+/* ---------- Tiny screens ---------- */
+@media (max-width: 359px) {
+  .rr-exp-split {
+    grid-template-columns: 1fr;
+  }
+
+  .rr-exp-donut {
+    height: 160px;
+  }
+
+  .rr-goal-ring {
+    width: 88px;
+    height: 88px;
+  }
+
+  .rr-goal-ring-inner {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+/* ---------- Bills mobile reference layout ---------- */
+.rr-bills-mobile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rr-bills-upcoming-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #D9F0DF;
+  border: 1px solid #B9DEC5;
+  color: #174C37;
+}
+
+.rr-bills-upcoming-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: #174C37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rr-bills-upcoming-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rr-bills-upcoming-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #174C37;
+}
+
+.rr-bills-upcoming-sub {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #26834F;
+}
+
+.rr-bills-upcoming-chevron {
+  color: #174C37;
+  flex-shrink: 0;
+}
+
+.rr-bills-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rr-bills-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.rr-bills-section-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text-color);
+}
+
+.rr-bills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rr-bill-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1px solid var(--card-border);
+  box-shadow: 0 2px 8px rgba(23, 76, 55, 0.04);
+}
+
+[data-theme="dark"] .rr-bill-row {
+  background: var(--card-bg);
+}
+
+.rr-bill-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rr-bill-icon-pending {
+  background: #FBF0DC;
+  color: #A66A12;
+}
+
+.rr-bill-icon-paid {
+  background: #D9F0DF;
+  color: #174C37;
+}
+
+.rr-bill-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rr-bill-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr-bill-date {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.rr-bill-badges {
+  margin-top: 4px;
+}
+
+.rr-bill-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.rr-bill-amount {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-color);
+  white-space: nowrap;
+}
+
+.rr-bill-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.rr-bill-pay-btn {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
+  background: #174C37;
+  color: #FFFFFF;
+}
+
+.rr-bill-icon-btn {
+  padding: 6px 8px;
+  min-height: 0;
+  border-radius: 8px;
+}
+
+.rr-bill-row-paid .rr-bill-amount {
+  color: var(--text-color);
+}
+
+/* ---------- Settings mobile profile banner (reference) ---------- */
+.rr-settings-profile-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #FFFFFF;
+  border: 1px solid var(--card-border);
+  box-shadow: 0 2px 8px rgba(23, 76, 55, 0.04);
+  cursor: pointer;
+  margin-bottom: 4px;
+}
+
+[data-theme="dark"] .rr-settings-profile-banner {
+  background: var(--card-bg);
+}
+
+.rr-settings-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #174C37;
+  color: #FFFFFF;
+  font-size: 1.1rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rr-settings-profile-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rr-settings-profile-name {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr-settings-profile-email {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr-settings-profile-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* Settings cards: ensure mobile card look matches reference */
+.settings-columns-grid .glass-card {
+  border-radius: 20px;
+}
+
+@media (max-width: 992px) {
+  .rr-settings-profile-banner {
+    padding: 14px;
+    border-radius: 18px;
+  }
+}
+
+/* =========================================================================
+   MOBILE PREMIUM — card-by-card match for the remaining screens
+   ========================================================================= */
+.rr-mobile-only { display: none; }
+
+@media (max-width: 768px) {
+  .rr-mobile-only { display: block; }
+
+  /* Generic mobile page polish */
+  .page-header-info h1 { font-size: 1.3rem; }
+  .page-header-actions { width: 100%; }
+  .page-header-actions .btn { flex: 1; justify-content: center; }
+
+  /* ---------- Expenses mobile ---------- */
+  .rr-exp-mobile-overview { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+  .rr-exp-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .rr-exp-tabs::-webkit-scrollbar { display: none; }
+  .rr-exp-tab {
+    border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-secondary);
+    border-radius: 999px; padding: 8px 16px; font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+  }
+  .rr-exp-tab.active { background: #174C37; color: #fff; border-color: #174C37; }
+  .rr-exp-summary-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: linear-gradient(135deg, #FBE9E9 0%, #F7F3EE 100%);
+    border: 1px solid #F3D9D9; border-radius: 20px; padding: 16px 18px;
+  }
+  .rr-exp-summary-label { display: block; font-size: 0.75rem; color: #7A5C5C; font-weight: 600; }
+  .rr-exp-summary-card strong { display: block; font-size: 1.5rem; font-weight: 800; color: #202923; }
+  .rr-exp-summary-sub { font-size: 0.72rem; color: #7A8580; }
+  .rr-exp-summary-icon {
+    width: 42px; height: 42px; border-radius: 14px; background: #fff; display: flex; align-items: center;
+    justify-content: center; font-size: 1.2rem; box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+  }
+  .rr-exp-overview {
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 20px; padding: 16px;
+    box-shadow: var(--card-shadow);
+  }
+  .rr-exp-split { display: flex; align-items: center; gap: 16px; }
+  .rr-exp-donut {
+    width: 118px; height: 118px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center;
+    justify-content: center; position: relative;
+  }
+  .rr-exp-donut::before {
+    content: ''; position: absolute; inset: 18px; border-radius: 50%; background: var(--card-bg);
+  }
+  .rr-exp-donut .rr-donut-center { position: relative; z-index: 1; text-align: center; }
+  .rr-exp-donut .rr-donut-center strong { display: block; font-size: 0.82rem; font-weight: 800; color: var(--text-color); }
+  .rr-exp-donut .rr-donut-center span { font-size: 0.62rem; color: var(--text-muted); }
+  .rr-exp-legend { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .rr-exp-overview .rr-cat-row { display: flex; align-items: center; gap: 8px; font-size: 0.76rem; }
+  .rr-cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .rr-cat-name { flex: 1; color: var(--text-secondary); }
+  .rr-exp-overview .rr-cat-pct { font-weight: 700; color: var(--text-color); }
+  .rr-exp-recent {
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 20px; padding: 16px;
+    box-shadow: var(--card-shadow);
+  }
+  .rr-exp-recent .rr-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .rr-exp-recent .rr-card-head h3 { font-size: 0.95rem; font-weight: 700; margin: 0; }
+  .rr-view-all { font-size: 0.74rem; font-weight: 600; color: var(--primary-color); text-decoration: none; }
+  .rr-recent-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--card-border); }
+  .rr-recent-row:last-child { border-bottom: none; }
+  .rr-recent-icon {
+    width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 0.85rem; flex-shrink: 0;
+  }
+  .rr-recent-info { flex: 1; min-width: 0; }
+  .rr-recent-info strong { display: block; font-size: 0.84rem; font-weight: 600; color: var(--text-color); }
+  .rr-recent-info span { font-size: 0.7rem; color: var(--text-muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rr-recent-amt { font-size: 0.84rem; font-weight: 700; color: #C0504D; white-space: nowrap; }
+
+  /* ---------- Salary mobile ---------- */
+  .rr-salary-hero { border-radius: 20px; padding: 18px; }
+  .rr-salary-hero strong { font-size: 1.7rem; }
+  .mobile-cards-list { display: flex; flex-direction: column; gap: 10px; }
+  .mobile-tx-card {
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 18px; padding: 12px 14px;
+    box-shadow: var(--card-shadow);
+  }
+  .mobile-tx-title { font-size: 0.86rem; font-weight: 700; }
+  .mobile-tx-amount { font-size: 0.92rem; font-weight: 800; }
+  .rr-tip-card { border-radius: 18px; background: #FFF9EC; border-color: #F1E3C2; }
+
+  /* ---------- Calendar mobile ---------- */
+  .calendar-page-grid { display: flex; flex-direction: column; gap: 14px; }
+  .calendar-top-bar { border-radius: 20px; }
+  .calendar-month-title { font-size: 1.05rem; font-weight: 800; }
+  .calendar-grid-card, .calendar-day-panel { border-radius: 20px; }
+  .calendar-day-cell { border-radius: 12px; }
+  .calendar-day-cell.today .day-number-badge,
+  .calendar-day-cell.selected .day-number-badge { background: #174C37; color: #fff; }
+  .day-item-card { border-radius: 16px; }
+  .calendar-filter-chip.active { background: #174C37; color: #fff; }
+
+  /* ---------- Savings Goals mobile ---------- */
+  .rr-goal-hero { border-radius: 22px; padding: 18px; background: #fff; border: 1px solid var(--card-border); }
+  .rr-goal-ring { width: 112px; height: 112px; }
+  .rr-goal-ring-inner { inset: 12px; }
+  .rr-goal-hero-info strong { font-size: 1rem; }
+  .rr-goal-hero-info .btn { background: #174C37; border-radius: 999px; padding: 8px 18px; font-size: 0.78rem; }
+  .savings-goals-grid { display: flex; flex-direction: column; gap: 12px; }
+  .savings-goals-grid > .glass-card { border-radius: 20px; }
+
+  /* ---------- History mobile ---------- */
+  .history-month-card,
+  .dashboard-grid > div[style*="grid-template-columns: repeat(auto-fill"] > button {
+    border-radius: 18px; padding: 14px;
+  }
+
+  /* ---------- Reports mobile ---------- */
+  .reports-workspace-grid { display: flex; flex-direction: column; gap: 14px; }
+  .reports-workspace-grid .glass-card { border-radius: 20px; }
+
+  /* ---------- UPI mobile ---------- */
+  .upi-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .upi-summary .glass-card { border-radius: 16px; padding: 12px; border-left-width: 3px !important; }
+  .upi-summary .value { font-size: 1.05rem; }
+  .upi-cards { display: flex; flex-direction: column; gap: 10px; }
+  .upi-card {
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 18px; padding: 12px 14px;
+    box-shadow: var(--card-shadow);
+  }
+  .upi-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .upi-card strong { font-size: 0.86rem !important; }
+  .upi-card .amt-in { color: #26834F !important; font-weight: 800; }
+  .upi-card .amt-out { color: #C0504D !important; font-weight: 800; }
+  .upi-card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .upi-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .upi-tabs { gap: 6px; }
+  .upi-tab { padding: 7px 14px; font-size: 0.76rem; }
+  .upi-tab.active { background: #174C37; color: #fff; }
+}

@@ -32,7 +32,7 @@ import {
 
 const DAILY_CATEGORIES = [
   'Grocery', 'Petrol', 'Milk', 'Medical', 'Shopping',
-  'Entertainment', 'Travel', 'Others'
+  'Entertainment', 'Travel', 'Snacks', 'Savings Goal', 'Others'
 ];
 
 const MONTHLY_CATEGORIES = [
@@ -43,8 +43,10 @@ const MONTHLY_CATEGORIES = [
 const ALL_CATEGORIES = [
   'Medical', 'Petrol', 'Grocery', 'Milk', 'Education', 'Home Tax',
   'Electricity', 'Water Bill', 'Internet', 'Rent', 'EMI', 'Shopping',
-  'Entertainment', 'Travel', 'Insurance', 'Subscriptions', 'Others',
+  'Entertainment', 'Travel', 'Snacks', 'Savings Goal', 'Insurance', 'Subscriptions', 'Others',
 ];
+
+const TRAVEL_SUBCATEGORIES = ['Bus', 'Train', 'Auto'];
 
 
 const initialForm = () => {
@@ -56,6 +58,8 @@ const initialForm = () => {
   return {
     amount: p.get('amount') || ocrAmount,
     category: p.get('category') || 'Grocery',
+    subcategory: '',
+    savingsGoalId: '',
     date: p.get('date') || ocrDate || new Date().toISOString().split('T')[0],
     paymentMethod: 'UPI',
     description: p.get('description') || '',
@@ -74,6 +78,20 @@ export default function Expenses() {
     return Array.isArray(cached) ? cached : [];
   });
   const [loading, setLoading] = useState(() => !Array.isArray(readDataCache('expenses')));
+
+  const [savingsGoals, setSavingsGoals] = useState([]);
+  const fetchSavingsGoals = async () => {
+    if (!isLoggedIn) return;
+    try {
+      const res = await fetch('/api/savings', { headers: getAuthHeaders() });
+      if (res.ok) {
+        const list = await res.json();
+        setSavingsGoals(Array.isArray(list) ? list : []);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   // View Mode: 'both' (two-side dual view), 'daily', or 'monthly'
   const [viewMode, setViewMode] = useState('both');
@@ -126,6 +144,7 @@ export default function Expenses() {
 
   useEffect(() => {
     fetchExpenses();
+    fetchSavingsGoals();
   }, []);
 
   // Refresh when an expense was added from a shared UPI screenshot
@@ -190,6 +209,8 @@ export default function Expenses() {
     setForm({
       amount: '',
       category: 'Grocery',
+      subcategory: '',
+      savingsGoalId: '',
       date: new Date().toISOString().split('T')[0],
       paymentMethod: 'UPI',
       description: '',
@@ -210,6 +231,8 @@ export default function Expenses() {
     setForm({
       amount: '',
       category: 'Rent',
+      subcategory: '',
+      savingsGoalId: '',
       date: new Date().toISOString().split('T')[0],
       paymentMethod: 'UPI',
       description: '',
@@ -233,6 +256,8 @@ export default function Expenses() {
     setForm({
       amount: exp.amount,
       category: exp.category || 'Grocery',
+      subcategory: exp.subcategory || '',
+      savingsGoalId: exp.savingsGoalId || '',
       date: exp.date ? new Date(exp.date).toISOString().split('T')[0] : '',
       paymentMethod: exp.paymentMethod || 'UPI',
       description: exp.description || '',
@@ -260,8 +285,21 @@ export default function Expenses() {
     }
 
     try {
+      let desc = form.description || '';
+      if (form.category === 'Travel' && form.subcategory) {
+        desc = desc.trim() ? `${form.subcategory} - ${desc.trim()}` : form.subcategory;
+      }
+      if (form.category === 'Savings Goal' && form.savingsGoalId) {
+        const goal = savingsGoals.find((g) => g._id === form.savingsGoalId);
+        const goalName = goal ? goal.name : '';
+        desc = desc.trim() ? `Savings Goal: ${goalName} - ${desc.trim()}` : `Savings Goal: ${goalName}`;
+      }
+
       const payload = {
         ...form,
+        description: desc,
+        subcategory: form.subcategory || '',
+        savingsGoalId: form.savingsGoalId || '',
         isMonthly: form.expenseType === 'monthly'
       };
 
@@ -316,6 +354,19 @@ export default function Expenses() {
         if (res.ok) {
           const saved = await res.json().catch(() => ({}));
           await finishReceipt(saved);
+          if (form.category === 'Savings Goal' && form.savingsGoalId) {
+            try {
+              const cRes = await fetch(`/api/savings/${form.savingsGoalId}/contributions`, {
+                method: 'POST',
+                headers: getAuthHeaders(),
+                body: JSON.stringify({ amount: Number(form.amount), note: 'Expense contribution', date: form.date }),
+              });
+              if (cRes.ok) notify('Contribution added to the selected savings goal.', 'success');
+              else notify('Expense saved, but the savings goal contribution could not be added.', 'warning');
+            } catch {
+              notify('Expense saved, but the savings goal contribution could not be added.', 'warning');
+            }
+          }
           notify(saved.archivedMonth
             ? 'Saved to your Monthly History (it belongs to a past month)'
             : form.expenseType === 'monthly' ? 'Monthly expense recorded!' : 'Daily expense logged successfully!');
@@ -413,6 +464,26 @@ export default function Expenses() {
   const totalFiltered = filteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
   const totalDaily = dailyExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
   const totalMonthly = monthlyExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
+
+  const categoryBreakdown = useMemo(() => {
+    const map = {};
+    filteredExpenses.forEach((e) => {
+      const key = e.category || 'Others';
+      map[key] = (map[key] || 0) + Number(e.amount || 0);
+    });
+    const total = Object.values(map).reduce((a, b) => a + b, 0) || 1;
+    const colors = ['#E9A0A0', '#F0B45A', '#5B9BD5', '#26834F', '#8E7CC3', '#174C37', '#9BB7A4'];
+    return Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([name, amount], i) => ({ name, amount, pct: Math.round((amount / total) * 100), color: colors[i % colors.length] }));
+  }, [filteredExpenses]);
+
+  const recentExpensesMobile = useMemo(() => {
+    return [...filteredExpenses]
+      .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+      .slice(0, 4);
+  }, [filteredExpenses]);
 
   // Helper renderer for an expense table
   const renderExpenseTable = (list, typeName, onAddClick) => {
@@ -756,6 +827,75 @@ export default function Expenses() {
               Rent, EMIs, utilities & subscriptions
             </div>
           </div>
+        </div>
+
+        {/* Mobile Premium Overview (matches approved reference) */}
+        <div className="rr-mobile-only rr-exp-mobile-overview">
+          <div className="rr-exp-tabs">
+            <button type="button" className={`rr-exp-tab${viewMode === 'daily' ? ' active' : ''}`} onClick={() => setViewMode('daily')}>This Month</button>
+            <button type="button" className={`rr-exp-tab${viewMode === 'monthly' ? ' active' : ''}`} onClick={() => setViewMode('monthly')}>Monthly Bills</button>
+            <button type="button" className={`rr-exp-tab${viewMode === 'both' ? ' active' : ''}`} onClick={() => setViewMode('both')}>All</button>
+          </div>
+
+          <div className="rr-exp-summary-card">
+            <div>
+              <span className="rr-exp-summary-label">Total Expenses</span>
+              <strong>{formatINR(totalFiltered)}</strong>
+              <span className="rr-exp-summary-sub">Across {filteredExpenses.length} transaction(s)</span>
+            </div>
+            <span className="rr-exp-summary-icon">🧾</span>
+          </div>
+
+          {categoryBreakdown.length > 0 && (() => {
+            let acc = 0;
+            const stops = categoryBreakdown.map((c) => {
+              const start = acc;
+              acc += c.pct;
+              return `${c.color} ${start}% ${acc}%`;
+            }).join(', ');
+            return (
+              <div className="rr-exp-overview">
+                <div className="rr-exp-split">
+                  <div className="rr-exp-donut" style={{ background: `conic-gradient(${stops})` }}>
+                    <div className="rr-donut-center">
+                      <strong>{formatINR(totalFiltered)}</strong>
+                      <span>Total</span>
+                    </div>
+                  </div>
+                  <div className="rr-exp-legend">
+                    {categoryBreakdown.map((c) => (
+                      <div key={c.name} className="rr-cat-row">
+                        <span className="rr-cat-dot" style={{ background: c.color }} />
+                        <span className="rr-cat-name">{c.name}</span>
+                        <span className="rr-cat-pct">{c.pct}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {recentExpensesMobile.length > 0 && (
+            <div className="rr-exp-recent">
+              <div className="rr-card-head">
+                <h3>Recent Expenses</h3>
+                <Link to="/reports" className="rr-view-all">View All →</Link>
+              </div>
+              {recentExpensesMobile.map((e) => (
+                <div key={e._id || `${e.date}-${e.amount}`} className="rr-recent-row">
+                  <span className="rr-recent-icon" style={{ background: `${(CATEGORY_COLORS && CATEGORY_COLORS[e.category]) || '#DDE8DC'}22`, color: 'var(--rr-forest)' }}>
+                    {(e.category || 'O').slice(0, 1)}
+                  </span>
+                  <div className="rr-recent-info">
+                    <strong>{e.category || 'Others'}</strong>
+                    <span>{e.description || e.paymentMethod || 'Expense'}</span>
+                  </div>
+                  <span className="rr-recent-amt">-{formatINR(e.amount || 0)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* View Switcher Pill & Filters */}
@@ -1114,7 +1254,7 @@ export default function Expenses() {
                   justifyContent: 'center',
                   gap: 6
                 }}
-                onClick={() => setForm({ ...form, expenseType: 'daily', isMonthly: false, category: 'Grocery' })}
+                onClick={() => setForm({ ...form, expenseType: 'daily', isMonthly: false, category: 'Grocery', subcategory: '', savingsGoalId: '' })}
               >
                 <span>📅 Daily Expense</span>
               </button>
@@ -1136,7 +1276,7 @@ export default function Expenses() {
                   justifyContent: 'center',
                   gap: 6
                 }}
-                onClick={() => setForm({ ...form, expenseType: 'monthly', isMonthly: true, category: 'Rent' })}
+                onClick={() => setForm({ ...form, expenseType: 'monthly', isMonthly: true, category: 'Rent', subcategory: '', savingsGoalId: '' })}
               >
                 <span>🗓️ Monthly Expense</span>
               </button>
@@ -1207,6 +1347,43 @@ export default function Expenses() {
               )}
             </select>
           </div>
+
+          {form.category === 'Travel' && (
+            <div className="form-group">
+              <label className="form-label">Travel Subcategory</label>
+              <select
+                className="form-control"
+                value={form.subcategory}
+                onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
+              >
+                <option value="">Select subcategory</option>
+                {TRAVEL_SUBCATEGORIES.map((sc) => (
+                  <option key={sc} value={sc}>{sc}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {form.category === 'Savings Goal' && (
+            <div className="form-group">
+              <label className="form-label">Savings Goal</label>
+              <select
+                className="form-control"
+                value={form.savingsGoalId}
+                onChange={(e) => setForm({ ...form, savingsGoalId: e.target.value })}
+              >
+                <option value="">Select a savings goal</option>
+                {savingsGoals.map((g) => (
+                  <option key={g._id} value={g._id}>{g.name}</option>
+                ))}
+              </select>
+              {savingsGoals.length === 0 && (
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                  No savings goals yet. Create one on the Savings Goals page.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="form-group">
             <label className="form-label">Date *</label>

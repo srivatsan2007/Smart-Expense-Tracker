@@ -235,10 +235,10 @@ export default function Login() {
             />
           </div>
           <h2 style={{ fontSize: '1.6rem', fontWeight: 800, margin: 0, color: 'var(--color-forest)' }}>
-            Rupee<span style={{ color: 'var(--color-primary)' }}>Rise</span>
+            Welcome Back!
           </h2>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-            Track Smarter. Save Better. Rise Higher.
+            Sign in to continue.
           </p>
         </div>
 

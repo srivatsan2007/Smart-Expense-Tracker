@@ -106,7 +106,7 @@ export default function UpiTransactions() {
       <div className="dashboard-grid">
         <PageHeader
           title="UPI Transactions"
-          description="Your own record of UPI payment references and receipts, kept next to your expenses and income."
+          description="Your UPI payment history"
           actions={
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <div className="upi-tabs">
@@ -147,7 +147,7 @@ export default function UpiTransactions() {
             {/* Direction tabs: incoming and outgoing shown separately */}
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <div className="upi-tabs" role="tablist">
-                {[['all', 'All', null], ['outgoing', 'Payments made', ArrowUpRight], ['incoming', 'Money received', ArrowDownLeft]].map(([v, l, Ic]) => (
+                {[['all', 'All', null], ['outgoing', 'Sent', ArrowUpRight], ['incoming', 'Received', ArrowDownLeft]].map(([v, l, Ic]) => (
                   <button key={v} role="tab" aria-selected={direction === v} className={`upi-tab${direction === v ? ' active' : ''}`} onClick={() => setDirection(v)}>
                     {Ic && <Ic size={14} />}{l}
                   </button>

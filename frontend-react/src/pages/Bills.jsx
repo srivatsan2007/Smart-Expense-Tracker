@@ -20,6 +20,7 @@ import {
   Check,
   CreditCard,
   RefreshCw,
+  ArrowRight,
 } from '../components/Icons.jsx';
 
 const CATEGORIES = [
@@ -256,12 +257,15 @@ export default function Bills() {
     return true;
   });
 
+  const pendingBills = filteredBills.filter((b) => b.status !== 'paid');
+  const paidBills = filteredBills.filter((b) => b.status === 'paid');
+
   return (
     <Layout title="Bills - RupeeRise">
       <div className="dashboard-grid">
         <PageHeader
-          title="Bill Reminders"
-          description="Never miss a payment with automated schedules and due date tracking."
+          title="My Bills"
+          description="Never miss a payment"
           actions={
             <button className="btn btn-primary" onClick={openAddModal}>
               <Plus size={18} />
@@ -331,8 +335,8 @@ export default function Bills() {
           ))}
         </div>
 
-        {/* Bills Table (Desktop) & Cards (Mobile) */}
-        <div className="glass-card" style={{ padding: 0, overflow: 'hidden' }}>
+        {/* Desktop table */}
+        <div className="glass-card desktop-only" style={{ padding: 0, overflow: 'hidden' }}>
           {filteredBills.length === 0 ? (
             <div style={{ padding: 32 }}>
               <EmptyState
@@ -349,188 +353,197 @@ export default function Bills() {
               />
             </div>
           ) : (
-            <>
-              <div className="table-wrapper desktop-only" style={{ border: 'none', borderRadius: 0 }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Status</th>
-                      <th>Bill Name</th>
-                      <th>Due Date</th>
-                      <th>Category</th>
-                      <th>Recurring</th>
-                      <th style={{ textAlign: 'right' }}>Amount</th>
-                      <th style={{ textAlign: 'center', width: 140 }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredBills.map((bill) => {
-                      const due = new Date(bill.dueDate);
-                      due.setHours(0, 0, 0, 0);
-                      const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+            <div className="table-wrapper" style={{ border: 'none', borderRadius: 0 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Status</th>
+                    <th>Bill Name</th>
+                    <th>Due Date</th>
+                    <th>Category</th>
+                    <th>Recurring</th>
+                    <th style={{ textAlign: 'right' }}>Amount</th>
+                    <th style={{ textAlign: 'center', width: 140 }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredBills.map((bill) => {
+                    const due = new Date(bill.dueDate);
+                    due.setHours(0, 0, 0, 0);
+                    const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
 
-                      let statusBadge;
-                      if (bill.status === 'paid') {
-                        statusBadge = <span className="badge badge-success">Paid</span>;
-                      } else if (diffDays < 0) {
-                        statusBadge = <span className="badge badge-danger">Overdue ({Math.abs(diffDays)}d)</span>;
-                      } else if (diffDays === 0) {
-                        statusBadge = <span className="badge badge-warning">Due Today</span>;
-                      } else if (diffDays <= 3) {
-                        statusBadge = <span className="badge badge-warning">Due Soon ({diffDays}d)</span>;
-                      } else {
-                        statusBadge = <span className="badge badge-primary">Pending ({diffDays}d)</span>;
-                      }
+                    let statusBadge;
+                    if (bill.status === 'paid') {
+                      statusBadge = <span className="badge badge-success">Paid</span>;
+                    } else if (diffDays < 0) {
+                      statusBadge = <span className="badge badge-danger">Overdue ({Math.abs(diffDays)}d)</span>;
+                    } else if (diffDays === 0) {
+                      statusBadge = <span className="badge badge-warning">Due Today</span>;
+                    } else if (diffDays <= 3) {
+                      statusBadge = <span className="badge badge-warning">Due Soon ({diffDays}d)</span>;
+                    } else {
+                      statusBadge = <span className="badge badge-primary">Pending ({diffDays}d)</span>;
+                    }
 
-                      return (
-                        <tr key={bill._id} style={bill.status === 'paid' ? { opacity: 0.65 } : undefined}>
-                          <td>{statusBadge}</td>
-                          <td style={{ fontWeight: 600 }}>{bill.billName}</td>
-                          <td style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                            {formatDate(bill.dueDate)}
-                          </td>
-                          <td>
-                            <span className="badge badge-neutral">{bill.category}</span>
-                          </td>
-                          <td style={{ textTransform: 'capitalize' }}>
-                            <span className="badge badge-neutral">{bill.recurring}</span>
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--text-color)', whiteSpace: 'nowrap' }}>
-                            {formatINR(bill.amount)}
-                          </td>
-                          <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                            {bill.status !== 'paid' ? (
-                              <button
-                                className="btn btn-success"
-                                style={{ padding: '5px 10px', fontSize: '0.75rem', marginRight: 6, minHeight: 0 }}
-                                onClick={() => setPayId(bill._id)}
-                                title="Mark Bill as Paid"
-                              >
-                                <Check size={14} /> Pay
-                              </button>
-                            ) : (
-                              <button
-                                className="btn btn-ghost"
-                                style={{ padding: '5px 8px', fontSize: '0.72rem', marginRight: 6, minHeight: 0, color: 'var(--text-muted)' }}
-                                onClick={() => handleUnmarkPaid(bill._id)}
-                                title="Reverse Payment"
-                              >
-                                <RefreshCw size={13} /> Reverse
-                              </button>
-                            )}
-                            <button
-                              className="btn btn-ghost"
-                              style={{ padding: 6, minHeight: 0 }}
-                              onClick={() => openEditModal(bill)}
-                              title="Edit Bill"
-                            >
-                              <Edit2 size={16} color="var(--primary-color)" />
-                            </button>
-                            <button
-                              className="btn btn-ghost"
-                              style={{ padding: 6, minHeight: 0 }}
-                              onClick={() => setDeleteId(bill._id)}
-                              title="Delete Bill"
-                            >
-                              <Trash2 size={16} color="var(--danger-color)" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile Bill Cards */}
-              <div className="mobile-only mobile-cards-list">
-                {filteredBills.map((bill) => {
-                  const due = new Date(bill.dueDate);
-                  due.setHours(0, 0, 0, 0);
-                  const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
-
-                  let statusBadge;
-                  if (bill.status === 'paid') {
-                    statusBadge = <span className="badge badge-success">Paid</span>;
-                  } else if (diffDays < 0) {
-                    statusBadge = <span className="badge badge-danger">Overdue ({Math.abs(diffDays)}d)</span>;
-                  } else if (diffDays === 0) {
-                    statusBadge = <span className="badge badge-warning">Due Today</span>;
-                  } else if (diffDays <= 3) {
-                    statusBadge = <span className="badge badge-warning">Due Soon ({diffDays}d)</span>;
-                  } else {
-                    statusBadge = <span className="badge badge-primary">Pending ({diffDays}d)</span>;
-                  }
-
-                  return (
-                    <div
-                      key={bill._id}
-                      className="mobile-tx-card"
-                      style={bill.status === 'paid' ? { opacity: 0.72 } : undefined}
-                    >
-                      <div className="mobile-tx-top">
-                        <div style={{ minWidth: 0 }}>
-                          <div className="mobile-tx-title">{bill.billName}</div>
-                          <div className="mobile-tx-sub">Due: {formatDate(bill.dueDate)}</div>
-                        </div>
-                        <div className="mobile-tx-amount">{formatINR(bill.amount)}</div>
-                      </div>
-
-                      <div className="mobile-tx-footer">
-                        <div className="mobile-tx-badges">
-                          {statusBadge}
-                          <span className="badge badge-neutral" style={{ fontSize: '0.7rem' }}>
-                            {bill.category}
-                          </span>
-                          <span className="badge badge-neutral" style={{ fontSize: '0.7rem', textTransform: 'capitalize' }}>
-                            {bill.recurring}
-                          </span>
-                        </div>
-
-                        <div className="mobile-tx-actions">
+                    return (
+                      <tr key={bill._id} style={bill.status === 'paid' ? { opacity: 0.65 } : undefined}>
+                        <td>{statusBadge}</td>
+                        <td style={{ fontWeight: 600 }}>{bill.billName}</td>
+                        <td style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                          {formatDate(bill.dueDate)}
+                        </td>
+                        <td>
+                          <span className="badge badge-neutral">{bill.category}</span>
+                        </td>
+                        <td style={{ textTransform: 'capitalize' }}>
+                          <span className="badge badge-neutral">{bill.recurring}</span>
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--text-color)', whiteSpace: 'nowrap' }}>
+                          {formatINR(bill.amount)}
+                        </td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {bill.status !== 'paid' ? (
                             <button
-                              type="button"
                               className="btn btn-success"
-                              style={{ padding: '5px 10px', fontSize: '0.74rem', minHeight: 0, borderRadius: 8 }}
+                              style={{ padding: '5px 10px', fontSize: '0.75rem', marginRight: 6, minHeight: 0 }}
                               onClick={() => setPayId(bill._id)}
+                              title="Mark Bill as Paid"
                             >
-                              <Check size={13} /> Pay
+                              <Check size={14} /> Pay
                             </button>
                           ) : (
                             <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ padding: '5px 8px', fontSize: '0.72rem', minHeight: 0, borderRadius: 8 }}
+                              className="btn btn-ghost"
+                              style={{ padding: '5px 8px', fontSize: '0.72rem', marginRight: 6, minHeight: 0, color: 'var(--text-muted)' }}
                               onClick={() => handleUnmarkPaid(bill._id)}
+                              title="Reverse Payment"
                             >
-                              <RefreshCw size={12} /> Reverse
+                              <RefreshCw size={13} /> Reverse
                             </button>
                           )}
                           <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ padding: '5px 8px', minHeight: 0, borderRadius: 8 }}
+                            className="btn btn-ghost"
+                            style={{ padding: 6, minHeight: 0 }}
                             onClick={() => openEditModal(bill)}
-                            aria-label="Edit bill"
+                            title="Edit Bill"
                           >
-                            <Edit2 size={14} color="var(--primary-color)" />
+                            <Edit2 size={16} color="var(--primary-color)" />
                           </button>
                           <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ padding: '5px 8px', minHeight: 0, borderRadius: 8 }}
+                            className="btn btn-ghost"
+                            style={{ padding: 6, minHeight: 0 }}
                             onClick={() => setDeleteId(bill._id)}
-                            aria-label="Delete bill"
+                            title="Delete Bill"
                           >
-                            <Trash2 size={14} color="var(--danger-color)" />
+                            <Trash2 size={16} color="var(--danger-color)" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Mobile bills layout (reference) */}
+        <div className="mobile-only rr-bills-mobile">
+          {filteredBills.length === 0 ? (
+            <div className="glass-card" style={{ padding: 32 }}>
+              <EmptyState
+                icon={CalendarCheck}
+                title="No bills found"
+                description={bills.length === 0 ? 'Add your recurring utility, rent, or subscription bills.' : 'No bills in this tab.'}
+                action={
+                  bills.length === 0 && (
+                    <button className="btn btn-primary" onClick={openAddModal}>
+                      <Plus size={16} /> Add First Bill
+                    </button>
+                  )
+                }
+              />
+            </div>
+          ) : (
+            <>
+              {pendingBills.length > 0 && (
+                <div className="rr-bills-upcoming-card">
+                  <div className="rr-bills-upcoming-icon"><Bell size={20} /></div>
+                  <div className="rr-bills-upcoming-info">
+                    <div className="rr-bills-upcoming-title">{pendingBills.length} Upcoming Bill{pendingBills.length > 1 ? 's' : ''}</div>
+                    <div className="rr-bills-upcoming-sub">This Month</div>
+                  </div>
+                  <ChevronRight size={20} className="rr-bills-upcoming-chevron" />
+                </div>
+              )}
+
+              {pendingBills.length > 0 && (
+                <div className="rr-bills-list">
+                  {pendingBills.map((bill) => {
+                    const due = new Date(bill.dueDate);
+                    due.setHours(0, 0, 0, 0);
+                    const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+                    let statusBadge;
+                    if (diffDays < 0) statusBadge = <span className="badge badge-danger">Overdue ({Math.abs(diffDays)}d)</span>;
+                    else if (diffDays === 0) statusBadge = <span className="badge badge-warning">Due Today</span>;
+                    else if (diffDays <= 3) statusBadge = <span className="badge badge-warning">Due Soon ({diffDays}d)</span>;
+                    else statusBadge = <span className="badge badge-primary">Pending ({diffDays}d)</span>;
+
+                    return (
+                      <div key={bill._id} className="rr-bill-row">
+                        <div className="rr-bill-icon rr-bill-icon-pending"><Receipt size={18} /></div>
+                        <div className="rr-bill-info">
+                          <div className="rr-bill-title">{bill.billName}</div>
+                          <div className="rr-bill-date">Due on {formatDate(bill.dueDate)}</div>
+                          <div className="rr-bill-badges">{statusBadge}</div>
+                        </div>
+                        <div className="rr-bill-right">
+                          <div className="rr-bill-amount">{formatINR(bill.amount)}</div>
+                          <div className="rr-bill-actions">
+                            <button type="button" className="btn btn-success rr-bill-pay-btn" onClick={() => setPayId(bill._id)}>
+                              <Check size={13} /> Pay Now
+                            </button>
+                            <button type="button" className="btn btn-secondary rr-bill-icon-btn" onClick={() => openEditModal(bill)} aria-label="Edit bill">
+                              <Edit2 size={14} color="var(--primary-color)" />
+                            </button>
+                            <button type="button" className="btn btn-secondary rr-bill-icon-btn" onClick={() => setDeleteId(bill._id)} aria-label="Delete bill">
+                              <Trash2 size={14} color="var(--danger-color)" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {paidBills.length > 0 && (
+                <div className="rr-bills-section">
+                  <div className="rr-bills-section-head">
+                    <h3>Bill History</h3>
+                    <button type="button" className="rr-view-all" onClick={() => setFilterTab('paid')}>
+                      View All <ArrowRight size={14} />
+                    </button>
+                  </div>
+                  <div className="rr-bills-list">
+                    {paidBills.map((bill) => (
+                      <div key={bill._id} className="rr-bill-row rr-bill-row-paid">
+                        <div className="rr-bill-icon rr-bill-icon-paid"><CheckCircle2 size={18} /></div>
+                        <div className="rr-bill-info">
+                          <div className="rr-bill-title">{bill.billName}</div>
+                          <div className="rr-bill-date">{formatDate(bill.paidDate || bill.dueDate)}</div>
+                        </div>
+                        <div className="rr-bill-right">
+                          <div className="rr-bill-amount">{formatINR(bill.amount)}</div>
+                          <button type="button" className="btn btn-secondary rr-bill-icon-btn" onClick={() => handleUnmarkPaid(bill._id)} aria-label="Reverse payment">
+                            <RefreshCw size={13} />
                           </button>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

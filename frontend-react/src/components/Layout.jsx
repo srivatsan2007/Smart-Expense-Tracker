@@ -26,24 +26,29 @@ import {
   User,
   Archive,
   Smartphone,
+  Search,
+  Bell,
+  ChevronDown,
+  Home,
 } from './Icons.jsx';
 import '../css/style.css';
 import '../css/dashboard.css';
 import '../css/responsive.css';
 import '../css/calculator.css';
 import '../css/mobile.css';
+import '../css/premium.css';
+import '../css/pages-premium.css';
 
 const NAV_ITEMS = [
-  { path: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { path: 'calendar', label: 'Calendar', icon: Calendar },
+  { path: 'dashboard', label: 'Home', icon: Home },
   { path: 'expenses', label: 'Expenses', icon: Receipt },
   { path: 'bills', label: 'Bills', icon: CalendarCheck },
   { path: 'salary', label: 'Salary', icon: Wallet },
-  { path: 'upi-transactions', label: 'UPI Transactions', icon: Smartphone },
+  { path: 'calendar', label: 'Calendar', icon: Calendar },
   { path: 'savings-goals', label: 'Savings Goals', icon: Target },
   { path: 'history', label: 'Monthly History', icon: Archive },
   { path: 'reports', label: 'Reports', icon: FileText },
-  { path: 'statement-import', label: 'Statement Import', icon: FileText },
+  { path: 'upi-transactions', label: 'UPI Transactions', icon: Smartphone },
   { path: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -55,6 +60,8 @@ export default function Layout({ title, active, children }) {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [topSearch, setTopSearch] = useState('');
   const user = JSON.parse(localStorage.getItem('user') || 'null');
 
   const currentPath = active || location.pathname.replace(/^\//, '').replace('.html', '') || 'dashboard';
@@ -115,11 +122,11 @@ export default function Layout({ title, active, children }) {
             style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'contain' }}
           />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontWeight: 800, fontSize: '1.12rem', letterSpacing: '-0.02em', lineHeight: 1.1, color: '#FFFFFF' }}>
-              Rupee<span style={{ color: 'var(--color-accent)' }}>Rise</span>
+            <span style={{ fontWeight: 800, fontSize: '1.12rem', letterSpacing: '-0.02em', lineHeight: 1.1, color: 'var(--sidebar-text)' }}>
+              Rupee<span style={{ color: 'var(--primary-color)' }}>Rise</span>
             </span>
             <span style={{ fontSize: '0.66rem', color: 'var(--sidebar-text-muted)', fontWeight: 500 }}>
-              Track Smarter. Save Better.
+              Track • Plan • Grow
             </span>
           </div>
         </Link>
@@ -159,9 +166,9 @@ export default function Layout({ title, active, children }) {
                 width: 34,
                 height: 34,
                 borderRadius: '50%',
-                background: 'rgba(221, 242, 193, 0.18)',
-                color: 'var(--color-accent)',
-                border: '1px solid rgba(221, 242, 193, 0.3)',
+                background: 'var(--primary-light)',
+                color: 'var(--primary-color)',
+                border: '1px solid var(--primary-border)',
                 fontWeight: 700,
                 fontSize: '0.8rem',
                 display: 'flex',
@@ -189,9 +196,9 @@ export default function Layout({ title, active, children }) {
             style={{
               fontSize: '0.75rem',
               fontWeight: 600,
-              color: '#FFFFFF',
-              background: 'rgba(255, 255, 255, 0.12)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
+              color: 'var(--text-secondary)',
+              background: 'var(--color-surface-light)',
+              border: '1px solid var(--card-border)',
               padding: '2px 8px',
               borderRadius: 12,
             }}
@@ -210,7 +217,66 @@ export default function Layout({ title, active, children }) {
       )}
 
       {/* Main Page Area */}
-      <main className="main-content">{children}</main>
+      <main className="main-content">
+        {/* Desktop Top Navigation Bar (hidden on mobile) */}
+        <header className="rr-global-topbar">
+          <form
+            className="rr-global-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = topSearch.trim();
+              navigate(q ? `/expenses?search=${encodeURIComponent(q)}` : '/expenses');
+            }}
+          >
+            <Search size={17} />
+            <input
+              type="search"
+              placeholder="Search anything..."
+              value={topSearch}
+              onChange={(e) => setTopSearch(e.target.value)}
+              aria-label="Search"
+            />
+          </form>
+
+          <div className="rr-global-actions">
+            <Link to="/settings" className="rr-global-icon" aria-label="Notifications" title="Notifications">
+              <Bell size={19} />
+            </Link>
+            <div className="rr-global-profile">
+              <button
+                type="button"
+                className="rr-global-profile-btn"
+                onClick={() => setProfileOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={profileOpen}
+              >
+                <span className="rr-global-avatar">{initials}</span>
+                <span className="rr-global-username">{user?.name || 'User'}</span>
+                <ChevronDown size={16} />
+              </button>
+              {profileOpen && (
+                <div className="rr-global-dropdown" role="menu">
+                  <Link to="/settings" role="menuitem" onClick={() => setProfileOpen(false)}>
+                    <SettingsIcon size={16} /> Settings
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      logoutUser(navigate);
+                    }}
+                  >
+                    <LogOut size={16} /> Logout
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {children}
+      </main>
 
       {/* Floating Mobile Pill Bottom Navigation & Bottom Sheets (hidden on desktop >= 993px) */}
       <MobileBottomNav

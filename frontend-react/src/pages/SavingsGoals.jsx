@@ -410,7 +410,7 @@ export default function SavingsGoals() {
       {/* Page Header */}
       <PageHeader
         title="Savings Goals"
-        subtitle="Turn your plans into achievements."
+        subtitle="Save for a better tomorrow"
         action={
           <button
             type="button"
@@ -429,6 +429,36 @@ export default function SavingsGoals() {
           </button>
         }
       />
+
+      {/* Circular Overall Progress (all values from backend goals) */}
+      {!loading && !error && goals.length > 0 && (() => {
+        const topGoal = [...goals].sort((a, b) => {
+          const pa = Number(a.targetAmount) > 0 ? Number(a.currentAmount) / Number(a.targetAmount) : 0;
+          const pb = Number(b.targetAmount) > 0 ? Number(b.currentAmount) / Number(b.targetAmount) : 0;
+          return pb - pa;
+        })[0];
+        const ringPct = Math.max(0, Math.min(100, stats.overallProgress || 0));
+        return (
+          <div className="rr-card rr-goal-hero">
+            <div className="rr-goal-ring" style={{ background: `conic-gradient(#174C37 ${ringPct}%, #DCE8DC 0)` }}>
+              <div className="rr-goal-ring-inner">
+                <strong>{ringPct.toFixed(0)}%</strong>
+                <span>Saved</span>
+              </div>
+            </div>
+            <div className="rr-goal-hero-info">
+              <span className="rr-goal-hero-label">Top Goal</span>
+              <strong>{topGoal.name}</strong>
+              <span className="rr-goal-hero-sub">
+                {formatINR(topGoal.currentAmount || 0)} / {formatINR(topGoal.targetAmount || 0)}
+              </span>
+              <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+                Save More
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 4 Summary Cards */}
       <div className="stats-grid">
