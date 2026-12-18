@@ -21,6 +21,9 @@ import {
   CreditCard,
   RefreshCw,
   ArrowRight,
+  Bell,
+  ChevronRight,
+  Receipt,
 } from '../components/Icons.jsx';
 
 const CATEGORIES = [

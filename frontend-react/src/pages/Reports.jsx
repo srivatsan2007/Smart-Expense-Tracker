@@ -711,15 +711,7 @@ export default function Reports() {
       </div>
 
       {/* 3 Main Workspace Cards: Stacked/Grid Layout */}
-      <div
-        className="reports-workspace-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-          gap: 24,
-          alignItems: 'start'
-        }}
-      >
+      <div className="reports-workspace-grid">
         {/* =========================================================================
             SECTION 1: FINANCIAL REPORTS WORKSPACE
         ========================================================================= */}
@@ -755,13 +747,7 @@ export default function Reports() {
             <label className="form-label" style={{ marginBottom: 8, display: 'block' }}>
               Report Period
             </label>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))',
-                gap: 6
-              }}
-            >
+            <div className="rr-report-periods">
               {[
                 { key: 'this-month', label: 'This Month' },
                 { key: 'last-month', label: 'Last Month' },
@@ -826,15 +812,7 @@ export default function Reports() {
           )}
 
           {/* Live Period Preview Summary */}
-          <div
-            style={{
-              padding: '14px 16px',
-              borderRadius: 12,
-              background: 'var(--bg-main)',
-              border: '1px solid var(--border-color)',
-              marginBottom: 20
-            }}
-          >
+          <div className="rr-report-scope">
             <div
               style={{
                 display: 'flex',
@@ -851,7 +829,7 @@ export default function Reports() {
               </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12 }}>
+            <div className="rr-report-metrics">
               <div>
                 <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'block' }}>
                   Total Expenditure
