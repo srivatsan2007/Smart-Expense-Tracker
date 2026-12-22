@@ -7,6 +7,8 @@
 //
 // Note: the built-in PDF fonts have no ₹ symbol, so amounts print as "Rs.".
 
+import { saveJsPdf } from "./fileDownload.js";
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const fmtDate = (d) =>
   d ? `${String(d.getDate()).padStart(2, "0")} ${MONTHS[d.getMonth()]} ${d.getFullYear()}` : "-";
@@ -196,5 +198,5 @@ export async function downloadPassbookPdf({ logoUrl, ...data }) {
   }
   const doc = buildPassbookPdf(jsPDF, { ...data, logoDataUrl });
   const safe = String(data.goal.name).replace(/[^\w]+/g, "_");
-  doc.save(`${safe}_passbook.pdf`);
+  await saveJsPdf(doc, `${safe}_passbook.pdf`);
 }

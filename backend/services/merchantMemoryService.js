@@ -43,6 +43,7 @@ const KEYWORD_RULES = [
   { pattern: /\b(milk|dairy|curd)\b/i, category: 'Milk', subcategory: '', keyword: 'milk' },
   { pattern: /\b(electricity|eb\s*bill|power\s*bill)\b/i, category: 'Electricity', subcategory: '', keyword: 'electricity' },
   { pattern: /\b(recharge|broadband|wifi|internet)\b/i, category: 'Internet', subcategory: '', keyword: 'internet' },
+  { pattern: /\b(saloon|salon|haircut|barber|parlour|parlor|grooming)\b/i, category: 'Saloon', subcategory: '', keyword: 'saloon' },
 ];
 
 function detectKeywordHint(text) {

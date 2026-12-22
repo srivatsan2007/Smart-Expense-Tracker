@@ -44,7 +44,7 @@ const MONTH_NAMES = [
 const EXPENSE_CATEGORIES = [
   'Medical', 'Petrol', 'Grocery', 'Milk', 'Education', 'Home Tax',
   'Electricity', 'Water Bill', 'Internet', 'Rent', 'EMI', 'Shopping',
-  'Entertainment', 'Travel', 'Others',
+  'Entertainment', 'Travel', 'Snacks', 'Saloon', 'Others',
 ];
 
 function getGreeting() {

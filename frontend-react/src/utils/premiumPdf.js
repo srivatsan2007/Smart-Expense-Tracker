@@ -3,6 +3,7 @@ import 'jspdf-autotable';
 import QRCode from 'qrcode';
 import firebase from 'firebase/compat/app';
 import { requestReportSignature, buildVerifyUrl, shortFingerprint } from './signing.js';
+import { saveBlobFile, saveJsPdf } from './fileDownload.js';
 import {
   formatIndianCurrency,
   resolveBudgetPeriod,
@@ -974,7 +975,7 @@ export async function generatePremiumPDF(options = {}) {
 
     const periodSlug = periodLabel.toLowerCase().replace(/[^a-z0-9]/g, '_');
     const filename = `RupeeRise_Statement_${periodSlug}_${reportId}.pdf`;
-    doc.save(filename);
+    await saveJsPdf(doc, filename);
   } catch (err) {
     console.error('Error generating Premium PDF:', err);
     throw err;
@@ -1003,14 +1004,7 @@ export async function downloadReport(type, options = {}) {
     ]);
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `RupeeRise_Expense_Report_${Date.now()}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    a.remove();
+    await saveBlobFile(blob, `RupeeRise_Expense_Report_${Date.now()}.csv`, 'text/csv');
     return;
   }
 
@@ -1038,14 +1032,11 @@ export async function downloadReport(type, options = {}) {
 
     if (res.ok) {
       const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `RupeeRise_Expense_Report_${Date.now()}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      a.remove();
+      await saveBlobFile(
+        blob,
+        `RupeeRise_Expense_Report_${Date.now()}.xlsx`,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
       return;
     }
   } catch (err) {
@@ -1062,12 +1053,5 @@ export async function downloadReport(type, options = {}) {
   ]);
   const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `RupeeRise_Expense_Report_${Date.now()}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  window.URL.revokeObjectURL(url);
-  a.remove();
+  await saveBlobFile(blob, `RupeeRise_Expense_Report_${Date.now()}.csv`, 'text/csv');
 }

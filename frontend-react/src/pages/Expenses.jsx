@@ -32,7 +32,7 @@ import {
 
 const DAILY_CATEGORIES = [
   'Grocery', 'Petrol', 'Milk', 'Medical', 'Shopping',
-  'Entertainment', 'Travel', 'Snacks', 'Savings Goal', 'Others'
+  'Entertainment', 'Travel', 'Snacks', 'Saloon', 'Savings Goal', 'Others'
 ];
 
 const MONTHLY_CATEGORIES = [
@@ -43,7 +43,7 @@ const MONTHLY_CATEGORIES = [
 const ALL_CATEGORIES = [
   'Medical', 'Petrol', 'Grocery', 'Milk', 'Education', 'Home Tax',
   'Electricity', 'Water Bill', 'Internet', 'Rent', 'EMI', 'Shopping',
-  'Entertainment', 'Travel', 'Snacks', 'Savings Goal', 'Insurance', 'Subscriptions', 'Others',
+  'Entertainment', 'Travel', 'Snacks', 'Saloon', 'Savings Goal', 'Insurance', 'Subscriptions', 'Others',
 ];
 
 const TRAVEL_SUBCATEGORIES = ['Bus', 'Train', 'Auto'];

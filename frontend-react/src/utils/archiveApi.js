@@ -1,5 +1,6 @@
 import { getBackendBaseUrl } from './apiConfig.js';
 import { getFreshAuthHeaders } from '../hooks/useAuth.js';
+import { saveBlobFile } from './fileDownload.js';
 
 // Client helpers for the monthly history (archive) feature.
 
@@ -20,14 +21,12 @@ export const fetchArchive = async (key) => (await request(`/api/archives/${key}`
 export async function downloadArchiveFile(key, type) {
   const res = await request(`/api/archives/${key}/${type}`);
   const blob = await res.blob();
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `RupeeRise_${key}_Statement.${type === 'pdf' ? 'pdf' : 'xlsx'}`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  const isPdf = type === 'pdf';
+  const filename = `RupeeRise_${key}_Statement.${isPdf ? 'pdf' : 'xlsx'}`;
+  const mimeType = isPdf
+    ? 'application/pdf'
+    : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  await saveBlobFile(blob, filename, mimeType);
 }
 
 export const createShare = async (key, { days = 7, includeDetails = false } = {}) =>

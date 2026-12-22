@@ -56,6 +56,7 @@ export const CATEGORY_COLORS = {
   Entertainment: '#9333EA',
   Travel: '#0D9488',
   Snacks: '#F59E0B',
+  Saloon: '#EC4899',
   'Savings Goal': '#174C37',
   Education: '#059669',
   Bills: '#4D7C0F',

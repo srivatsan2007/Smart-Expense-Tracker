@@ -1,5 +1,6 @@
 // Monthly Financial Report API helpers for RupeeRise
 import { getFreshAuthHeaders } from '../hooks/useAuth.js';
+import { saveBlobFile } from './fileDownload.js';
 
 /**
  * Fetch all monthly reports for the current user.
@@ -61,17 +62,8 @@ export async function downloadMonthlyReportPdf(key, label) {
     throw new Error(err.message || 'Failed to download PDF');
   }
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
   const filename = `Monthly_Financial_Report_${(label || key).replace(/\s+/g, '_')}.pdf`;
-
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  await saveBlobFile(blob, filename, 'application/pdf');
   return true;
 }
 
