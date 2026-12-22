@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { getAuthHeaders } from '../hooks/useAuth.js';
 import { formatINR } from '../utils/formatters.js';
 import { notify } from './Toast.jsx';
-import { GraduationCap, Plus, Trash2 } from './Icons.jsx';
+import { GraduationCap, Plus, Trash2, Check } from './Icons.jsx';
+import './StudentFinanceSection.css';
 
 export default function StudentFinanceSection() {
   const [settings, setSettings] = useState(null);
@@ -53,6 +54,7 @@ export default function StudentFinanceSection() {
       setSettings(data.settings);
       window.dispatchEvent(new Event('rupeerise:student-mode-changed'));
       notify('Student Finance settings saved.', 'success');
+      if (patch.budgets || patch.semester) load();
     } catch {
       notify('Failed to save student settings.', 'error');
     } finally {
@@ -63,7 +65,10 @@ export default function StudentFinanceSection() {
   const addAllowance = async (e) => {
     e.preventDefault();
     const amt = Number(allowanceAmount);
-    if (!amt || amt <= 0) return;
+    if (!amt || amt <= 0) {
+      notify('Enter a valid pocket money amount.', 'warning');
+      return;
+    }
     try {
       const res = await fetch('/api/student-finance/allowance', {
         method: 'POST',
@@ -81,7 +86,10 @@ export default function StudentFinanceSection() {
 
   const addFee = async (e) => {
     e.preventDefault();
-    if (!feeName.trim() || !feeAmount || !feeDue) return;
+    if (!feeName.trim() || !feeAmount || !feeDue) {
+      notify('Please fill fee name, amount, and due date.', 'warning');
+      return;
+    }
     try {
       const res = await fetch('/api/student-finance/fees', {
         method: 'POST',
@@ -116,164 +124,293 @@ export default function StudentFinanceSection() {
 
   if (loading || !settings) {
     return (
-      <div className="glass-card" style={{ marginBottom: 20 }}>
-        <div className="skeleton" style={{ height: 64, borderRadius: 10 }} />
+      <div className="sf-card">
+        <div className="skeleton" style={{ height: 68, borderRadius: 12 }} />
       </div>
     );
   }
 
+  const remaining = Number(pocketMoney?.remainingAllowance || 0);
+  const semSpent = Number(report?.totalSemesterExpenses || 0);
+  const semBudget = Number(settings.budgets?.semesterLimit || 0);
+  const semPct = semBudget > 0 ? Math.min(100, Math.round((semSpent / semBudget) * 100)) : 0;
+
   return (
-    <div className="glass-card" style={{ marginBottom: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: settings.enabled ? 16 : 0, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{
-            width: 38, height: 38, borderRadius: 10,
-            background: 'var(--primary-light)', color: 'var(--primary-color)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <GraduationCap size={20} />
+    <div className="sf-card">
+      <div className={`sf-header${settings.enabled ? ' sf-header-open' : ''}`}>
+        <div className="sf-brand">
+          <div className="sf-icon-badge">
+            <GraduationCap size={22} />
           </div>
           <div>
-            <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Student Finance Mode</h3>
-            <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              Optional mode with pocket money tracker, semester budgets, and college fee reminders.
+            <h3 className="sf-title">Student Finance Mode</h3>
+            <p className="sf-subtitle">
+              Optional mode with pocket money tracker, semester budgets &amp; college fee reminders.
             </p>
           </div>
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}>
+        <label className="sf-toggle">
           <input
             type="checkbox"
             checked={Boolean(settings.enabled)}
             disabled={saving}
             onChange={(e) => saveSettings({ enabled: e.target.checked })}
           />
-          {settings.enabled ? 'Enabled' : 'Disabled'}
+          <span className="sf-switch" aria-hidden="true" />
+          <span>{settings.enabled ? 'Enabled' : 'Disabled'}</span>
         </label>
       </div>
 
       {settings.enabled && (
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div className="sf-body">
+          {/* Semester Summary Stat Cards */}
+          <div className="sf-stats-grid">
+            <div className="sf-stat sf-stat-primary">
+              <div className="sf-stat-label">Semester Total</div>
+              <div className="sf-stat-value">{formatINR(semSpent)}</div>
+            </div>
+            <div className="sf-stat">
+              <div className="sf-stat-label">Transport</div>
+              <div className="sf-stat-value">{formatINR(report?.transportExpenses || 0)}</div>
+            </div>
+            <div className="sf-stat">
+              <div className="sf-stat-label">Food &amp; Snacks</div>
+              <div className="sf-stat-value">{formatINR(report?.foodExpenses || 0)}</div>
+            </div>
+            <div className="sf-stat">
+              <div className="sf-stat-label">Education</div>
+              <div className="sf-stat-value">{formatINR(report?.educationExpenses || 0)}</div>
+            </div>
+          </div>
+
+          {semBudget > 0 && (
+            <div className="sf-progress-wrap" style={{ marginTop: -4 }}>
+              <div className="sf-progress-meta">
+                <span>Semester budget used: <strong>{semPct}%</strong></span>
+                <span>{formatINR(semSpent)} / {formatINR(semBudget)}</span>
+              </div>
+              <div className="sf-progress-track">
+                <div
+                  className="sf-progress-bar"
+                  style={{
+                    width: `${semPct}%`,
+                    background: semSpent > semBudget ? '#dc2626' : semPct >= 80 ? '#d97706' : '#174c37',
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Budgets & Semester Dates */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-            <div>
-              <label className="form-label" style={{ fontSize: '0.76rem' }}>Weekly Budget (₹)</label>
-              <input
-                type="number"
-                className="form-input"
-                value={settings.budgets.weeklyLimit || ''}
-                onChange={(e) => setSettings((s) => ({ ...s, budgets: { ...s.budgets, weeklyLimit: Number(e.target.value) || 0 } }))}
-              />
+          <div className="sf-panel">
+            <div className="sf-panel-head">
+              <div>
+                <h4 className="sf-panel-title">Budgets &amp; Semester Period</h4>
+                <p className="sf-panel-sub">Set your spending limits and active semester date range.</p>
+              </div>
             </div>
-            <div>
-              <label className="form-label" style={{ fontSize: '0.76rem' }}>Monthly Budget (₹)</label>
-              <input
-                type="number"
-                className="form-input"
-                value={settings.budgets.monthlyLimit || ''}
-                onChange={(e) => setSettings((s) => ({ ...s, budgets: { ...s.budgets, monthlyLimit: Number(e.target.value) || 0 } }))}
-              />
+
+            <div className="sf-grid-3">
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-weekly">Weekly Budget</label>
+                <div className="sf-input-wrap">
+                  <span className="sf-rupee">₹</span>
+                  <input
+                    id="sf-weekly"
+                    type="number"
+                    className="sf-input"
+                    placeholder="0"
+                    value={settings.budgets.weeklyLimit || ''}
+                    onChange={(e) => setSettings((s) => ({ ...s, budgets: { ...s.budgets, weeklyLimit: Number(e.target.value) || 0 } }))}
+                  />
+                </div>
+              </div>
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-monthly">Monthly Budget</label>
+                <div className="sf-input-wrap">
+                  <span className="sf-rupee">₹</span>
+                  <input
+                    id="sf-monthly"
+                    type="number"
+                    className="sf-input"
+                    placeholder="0"
+                    value={settings.budgets.monthlyLimit || ''}
+                    onChange={(e) => setSettings((s) => ({ ...s, budgets: { ...s.budgets, monthlyLimit: Number(e.target.value) || 0 } }))}
+                  />
+                </div>
+              </div>
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-semester">Semester Budget</label>
+                <div className="sf-input-wrap">
+                  <span className="sf-rupee">₹</span>
+                  <input
+                    id="sf-semester"
+                    type="number"
+                    className="sf-input"
+                    placeholder="0"
+                    value={settings.budgets.semesterLimit || ''}
+                    onChange={(e) => setSettings((s) => ({ ...s, budgets: { ...s.budgets, semesterLimit: Number(e.target.value) || 0 } }))}
+                  />
+                </div>
+              </div>
             </div>
-            <div>
-              <label className="form-label" style={{ fontSize: '0.76rem' }}>Semester Budget (₹)</label>
-              <input
-                type="number"
-                className="form-input"
-                value={settings.budgets.semesterLimit || ''}
-                onChange={(e) => setSettings((s) => ({ ...s, budgets: { ...s.budgets, semesterLimit: Number(e.target.value) || 0 } }))}
-              />
+
+            <div className="sf-grid-2">
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-start">Semester Start</label>
+                <input
+                  id="sf-start"
+                  type="date"
+                  className="sf-input"
+                  value={settings.semester.startDate || ''}
+                  onChange={(e) => setSettings((s) => ({ ...s, semester: { ...s.semester, startDate: e.target.value } }))}
+                />
+              </div>
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-end">Semester End</label>
+                <input
+                  id="sf-end"
+                  type="date"
+                  className="sf-input"
+                  value={settings.semester.endDate || ''}
+                  onChange={(e) => setSettings((s) => ({ ...s, semester: { ...s.semester, endDate: e.target.value } }))}
+                />
+              </div>
             </div>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-            <div>
-              <label className="form-label" style={{ fontSize: '0.76rem' }}>Semester Start</label>
-              <input
-                type="date"
-                className="form-input"
-                value={settings.semester.startDate || ''}
-                onChange={(e) => setSettings((s) => ({ ...s, semester: { ...s.semester, startDate: e.target.value } }))}
-              />
+
+            <div className="sf-save-row">
+              <button
+                type="button"
+                className="sf-btn-primary"
+                disabled={saving}
+                onClick={() => saveSettings({ budgets: settings.budgets, semester: settings.semester })}
+              >
+                <Check size={15} />
+                {saving ? 'Saving...' : 'Save Budgets & Semester'}
+              </button>
             </div>
-            <div>
-              <label className="form-label" style={{ fontSize: '0.76rem' }}>Semester End</label>
-              <input
-                type="date"
-                className="form-input"
-                value={settings.semester.endDate || ''}
-                onChange={(e) => setSettings((s) => ({ ...s, semester: { ...s.semester, endDate: e.target.value } }))}
-              />
-            </div>
-          </div>
-          <div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={saving}
-              onClick={() => saveSettings({ budgets: settings.budgets, semester: settings.semester })}
-            >
-              {saving ? 'Saving...' : 'Save Budgets & Semester'}
-            </button>
           </div>
 
           {/* Pocket Money Tracker */}
-          <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-main)', border: '1px solid var(--border-color)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-              <strong style={{ fontSize: '0.9rem' }}>Pocket Money Tracker</strong>
+          <div className="sf-panel">
+            <div className="sf-panel-head">
+              <div>
+                <h4 className="sf-panel-title">Pocket Money Tracker</h4>
+                <p className="sf-panel-sub">Log weekly, monthly, or extra allowance received.</p>
+              </div>
               {pocketMoney && (
-                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Remaining this month: <strong style={{ color: 'var(--success-color)' }}>{formatINR(pocketMoney.remainingAllowance)}</strong>
+                <span className={`sf-badge ${remaining < 0 ? 'sf-badge-neg' : 'sf-badge-ok'}`}>
+                  Remaining: {formatINR(remaining)}
                 </span>
               )}
             </div>
-            <form onSubmit={addAllowance} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <select className="form-input" value={allowanceType} onChange={(e) => setAllowanceType(e.target.value)} style={{ maxWidth: 140 }}>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="extra">Extra</option>
-              </select>
-              <input
-                type="number"
-                className="form-input"
-                placeholder="Amount (₹)"
-                value={allowanceAmount}
-                onChange={(e) => setAllowanceAmount(e.target.value)}
-                style={{ flex: 1, minWidth: 120 }}
-              />
-              <button type="submit" className="btn btn-secondary"><Plus size={14} /> Add</button>
+            <form onSubmit={addAllowance} className="sf-inline-form">
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-allowance-type">Frequency</label>
+                <select
+                  id="sf-allowance-type"
+                  className="sf-select"
+                  value={allowanceType}
+                  onChange={(e) => setAllowanceType(e.target.value)}
+                >
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="extra">Extra</option>
+                </select>
+              </div>
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-allowance-amt">Amount</label>
+                <div className="sf-input-wrap">
+                  <span className="sf-rupee">₹</span>
+                  <input
+                    id="sf-allowance-amt"
+                    type="number"
+                    className="sf-input"
+                    placeholder="Enter allowance amount"
+                    value={allowanceAmount}
+                    onChange={(e) => setAllowanceAmount(e.target.value)}
+                  />
+                </div>
+              </div>
+              <button type="submit" className="sf-btn-soft">
+                <Plus size={15} /> Add
+              </button>
             </form>
           </div>
 
           {/* College Fee Reminders */}
-          <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-main)', border: '1px solid var(--border-color)' }}>
-            <strong style={{ fontSize: '0.9rem', display: 'block', marginBottom: 8 }}>College Fee Reminders</strong>
-            <form onSubmit={addFee} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-              <input type="text" className="form-input" placeholder="Fee name" value={feeName} onChange={(e) => setFeeName(e.target.value)} style={{ flex: 2, minWidth: 140 }} />
-              <input type="number" className="form-input" placeholder="Amount" value={feeAmount} onChange={(e) => setFeeAmount(e.target.value)} style={{ flex: 1, minWidth: 100 }} />
-              <input type="date" className="form-input" value={feeDue} onChange={(e) => setFeeDue(e.target.value)} style={{ flex: 1, minWidth: 130 }} />
-              <button type="submit" className="btn btn-secondary"><Plus size={14} /> Add Fee</button>
+          <div className="sf-panel">
+            <div className="sf-panel-head">
+              <div>
+                <h4 className="sf-panel-title">College Fee Reminders</h4>
+                <p className="sf-panel-sub">Track tuition, exam, hostel, and lab fee due dates.</p>
+              </div>
+            </div>
+            <form onSubmit={addFee} className="sf-fee-form">
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-fee-name">Fee Name</label>
+                <input
+                  id="sf-fee-name"
+                  type="text"
+                  className="sf-input"
+                  placeholder="e.g. Semester 5 Tuition"
+                  value={feeName}
+                  onChange={(e) => setFeeName(e.target.value)}
+                />
+              </div>
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-fee-amt">Amount</label>
+                <div className="sf-input-wrap">
+                  <span className="sf-rupee">₹</span>
+                  <input
+                    id="sf-fee-amt"
+                    type="number"
+                    className="sf-input"
+                    placeholder="0"
+                    value={feeAmount}
+                    onChange={(e) => setFeeAmount(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="sf-field">
+                <label className="sf-label" htmlFor="sf-fee-due">Due Date</label>
+                <input
+                  id="sf-fee-due"
+                  type="date"
+                  className="sf-input"
+                  value={feeDue}
+                  onChange={(e) => setFeeDue(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="sf-btn-soft">
+                <Plus size={15} /> Add Fee
+              </button>
             </form>
-            {fees.length > 0 && (
-              <div style={{ display: 'grid', gap: 6 }}>
+
+            {fees.length > 0 ? (
+              <div className="sf-fee-list">
                 {fees.map((f) => (
-                  <div key={f._id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
-                    <span><strong>{f.name}</strong> • {formatINR(f.amount)} • Due {f.dueDate}</span>
-                    <button type="button" className="btn btn-ghost" onClick={() => removeFee(f._id)} style={{ padding: 4, color: 'var(--danger-color)' }}>
-                      <Trash2 size={14} />
+                  <div key={f._id} className="sf-fee-item">
+                    <div>
+                      <div className="sf-fee-name">{f.name}</div>
+                      <div className="sf-fee-meta">{formatINR(f.amount)} &bull; Due {f.dueDate}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="sf-icon-del"
+                      onClick={() => removeFee(f._id)}
+                      aria-label={`Delete ${f.name}`}
+                      title="Delete fee reminder"
+                    >
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 ))}
               </div>
+            ) : (
+              <p className="sf-empty">No upcoming college fees added yet.</p>
             )}
           </div>
-
-          {/* Semester Summary */}
-          {report && (
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-              <span>Semester total: <strong style={{ color: 'var(--text-color)' }}>{formatINR(report.totalSemesterExpenses)}</strong></span>
-              <span>Transport: <strong>{formatINR(report.transportExpenses)}</strong></span>
-              <span>Food: <strong>{formatINR(report.foodExpenses)}</strong></span>
-              <span>Education: <strong>{formatINR(report.educationExpenses)}</strong></span>
-            </div>
-          )}
         </div>
       )}
     </div>
