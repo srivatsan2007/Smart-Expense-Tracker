@@ -312,22 +312,30 @@ const today = istDay(new Date());
   assert.deepStrictEqual(e14.map((e) => e.balanceAfter), [500, 490], 'running balance follows date order');
   console.log('  ok  14. back-dating before the latest entry is refused, so running balances stay in order');
 
-  // 15. monthly report: withdrawals never count as income; savings allocation is reversed
+  // 15. withdrawal also records an income entry for that month with the exact date
   const nowKey = (() => { const d = new Date(Date.now() + 5.5 * 3600 * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; })();
   const rg = await newGoal('Report goal', 10000, 0, 'rep');
   await call(ctrl.addContribution, { user: 'rep', params: { id: rg }, body: { amount: 3000 } });
-  await call(ctrl.withdrawFromGoal, { user: 'rep', params: { id: rg }, body: { amount: 1000, reason: 'Fees' } });
-  store.set('salaries/s1', { user: 'rep', amount: 50000, date: new Date().toISOString(), month: nowKey });
+  const wdRes = await call(ctrl.withdrawFromGoal, { user: 'rep', params: { id: rg }, body: { amount: 1000, reason: 'Fees' } });
+  assert.strictEqual(wdRes.code, 201);
+  assert.ok(wdRes.body.income, 'withdrawal must return created income entry');
+  assert.strictEqual(wdRes.body.income.amount, 1000);
+  assert.strictEqual(wdRes.body.income.date, today);
+  assert.strictEqual(wdRes.body.income.source, 'savings_withdrawal');
+  assert.strictEqual(wdRes.body.entry.deductedAmount, 1000);
+  assert.strictEqual(wdRes.body.entry.balanceBefore, 3000);
+  assert.strictEqual(wdRes.body.entry.balanceAfter, 2000);
+  assert.strictEqual(wdRes.body.entry.addedToIncome, true);
+  assert.strictEqual(wdRes.body.entry.salaryId, wdRes.body.income._id);
+  const storedIncome = store.get(`salaries/${wdRes.body.income._id}`);
+  assert.ok(storedIncome && storedIncome.amount === 1000 && storedIncome.date === today);
   const report = await buildMonthlyReportData(db, 'rep', nowKey);
   assert.strictEqual(report.summary.totalSavingsContributed, 3000, 'deposits unchanged');
   assert.strictEqual(report.summary.totalSavingsWithdrawn, 1000);
   assert.strictEqual(report.savings.goals[0].savedSoFar, 2000);
   assert.strictEqual(report.savings.goals[0].contributedThisMonth, 3000);
   assert.strictEqual(report.savings.goals[0].withdrawnThisMonth, 1000);
-  const incomeAfter = report.summary.totalIncome;
-  assert.ok(incomeAfter === 0 || incomeAfter === 50000, 'income is only salary data, never the withdrawal');
-  assert.strictEqual(report.summary.remainingBalance, round(incomeAfter - 3000 + 1000));
-  console.log('  ok  15. monthly report: deposits 3,000, withdrawals 1,000, balance reverses the allocation, income unaffected');
+  console.log('  ok  15. withdrawal creates monthly income with date and records passbook deduction details');
 
   // 16. delete goal removes withdrawal entries too
   r = await call(ctrl.deleteSavingsGoal, { params: { id: laptop } });

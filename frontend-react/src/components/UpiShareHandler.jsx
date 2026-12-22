@@ -21,8 +21,16 @@ export default function UpiShareHandler() {
         notify(`Expense recorded: ${data.message}`, 'success');
         window.dispatchEvent(new Event('rupeerise:expenses-changed'));
         navigate('/expenses');
+      } else if (data.needsConfirmation) {
+        try {
+          sessionStorage.setItem('rr_pending_ocr_confirm', JSON.stringify(data));
+        } catch { /* ignore storage errors */ }
+        notify(data.message || 'Please confirm the payment details before saving.', 'warning');
+        window.dispatchEvent(new Event('rupeerise:ocr-confirm'));
+        navigate('/expenses');
       } else if (data.duplicate) {
-        notify(data.message || 'This payment is already recorded.', 'info');
+        notify(data.message || 'Transaction already recorded.', 'info');
+        navigate('/expenses');
       } else {
         notify(data.message || 'Could not record this receipt.', 'warning');
       }

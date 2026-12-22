@@ -232,6 +232,8 @@ const addContribution = async (req, res) => {
   }
 };
 
+const { MONTH_NAMES } = require('../services/monthUtils');
+
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const AMOUNT_TEXT_RE = /^\d+(\.\d{1,2})?$/;
 const MAX_REASON = 120;
@@ -347,7 +349,34 @@ const withdrawFromGoal = async (req, res) => {
       // Validation passed: only now start the ledger for old goals (a rejected request writes nothing).
       const patch = ensureLedgerStarted(tx, goalRef, goal, now);
 
-      const transactionId = `WD-${istDay(when).replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const wdDay = istDay(when);
+      const [wdYearStr, wdMonthStr] = wdDay.split('-');
+      const wdYear = Number(wdYearStr);
+      const wdMonthName = MONTH_NAMES[Number(wdMonthStr) - 1] || MONTH_NAMES[when.getMonth()];
+      const transactionId = `WD-${wdDay.replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+      // Record the withdrawn amount as income for that month with the exact withdrawal date.
+      const salaryRef = requestId
+        ? db.collection('salaries').doc(`sal_wd_${requestId}`)
+        : db.collection('salaries').doc();
+      const salaryData = {
+        user: req.user.id,
+        amount,
+        month: wdMonthName,
+        year: wdYear,
+        date: wdDay,
+        source: 'savings_withdrawal',
+        incomeCategory: 'Savings Goal Withdrawal',
+        goalId: doc.id,
+        goalName: goal.name || '',
+        description: reason
+          ? `Withdrawn from ${goal.name || 'Savings Goal'} - ${reason}`
+          : `Withdrawn from ${goal.name || 'Savings Goal'}`,
+        transactionId,
+        withdrawalEntryId: entryRef.id,
+        createdAt: now.toISOString(),
+      };
+
       const entryData = makeEntry({
         type: 'withdrawal',
         amount: -amount,
@@ -362,6 +391,11 @@ const withdrawFromGoal = async (req, res) => {
           goalName: goal.name || '',
           reason,
           notes,
+          balanceBefore: saved,
+          deductedAmount: amount,
+          deductionDate: wdDay,
+          salaryId: salaryRef.id,
+          addedToIncome: true,
           transactionId,
           status: 'Completed',
           ...(requestId ? { requestId } : {}),
@@ -373,11 +407,17 @@ const withdrawFromGoal = async (req, res) => {
 
       tx.update(goalRef, updateData);
       tx.set(entryRef, entryData);
+      tx.set(salaryRef, salaryData);
 
       const { user: _u, ...merged } = { ...goal, ...updateData };
+      const { user: _su, ...safeSalary } = salaryData;
       return {
         status: 201,
-        body: { goal: { _id: doc.id, ...merged }, entry: { id: entryRef.id, ...entryData } },
+        body: {
+          goal: { _id: doc.id, ...merged },
+          entry: { id: entryRef.id, ...entryData },
+          income: { _id: salaryRef.id, ...safeSalary },
+        },
       };
     });
 

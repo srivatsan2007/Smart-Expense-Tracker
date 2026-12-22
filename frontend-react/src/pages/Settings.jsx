@@ -4,6 +4,8 @@ import Layout from '../components/Layout.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
 import { notify } from '../components/Toast.jsx';
+import MerchantMemorySection from '../components/MerchantMemorySection.jsx';
+import StudentFinanceSection from '../components/StudentFinanceSection.jsx';
 import { formatINR } from '../utils/formatters.js';
 import { getAuthHeaders, getFreshAuthHeaders, logoutUser } from '../hooks/useAuth.js';
 import {
@@ -1185,6 +1187,8 @@ export default function Settings() {
             </div>
           </div>
 
+          <MerchantMemorySection />
+          <StudentFinanceSection />
           {/* Danger Zone */}
           <div className="glass-card" style={{ borderColor: 'rgba(239, 68, 68, 0.35)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>

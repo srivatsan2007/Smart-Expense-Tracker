@@ -154,6 +154,48 @@ export default function Expenses() {
     return () => window.removeEventListener('rupeerise:expenses-changed', onChanged);
   }, []);
 
+  const [ocrConfirm, setOcrConfirm] = useState(null);
+
+  const openOcrConfirmation = (data) => {
+    const ext = data?.extracted || {};
+    const ms = data?.merchantSuggestion || null;
+    const suggestedCat = ms?.suggestedCategory || ext.category || 'Others';
+    const validCat = ALL_CATEGORIES.includes(suggestedCat) ? suggestedCat : 'Others';
+    setEditingId(null);
+    setLinkedUpiId(null);
+    setEditingLegacyMethod(false);
+    upiDetails.reset(ext.date || new Date().toISOString().split('T')[0]);
+    setForm({
+      amount: ext.amount ? String(ext.amount) : '',
+      category: validCat,
+      subcategory: ms?.suggestedSubcategory || '',
+      savingsGoalId: '',
+      date: ext.date || new Date().toISOString().split('T')[0],
+      paymentMethod: 'UPI',
+      description: ext.merchant ? `Paid to ${ext.merchant}` : 'UPI payment',
+      expenseType: 'daily',
+      isMonthly: false,
+    });
+    setOcrConfirm(data);
+    setModalOpen(true);
+  };
+
+  useEffect(() => {
+    const consumePending = () => {
+      try {
+        const raw = sessionStorage.getItem('rr_pending_ocr_confirm');
+        if (!raw) return;
+        sessionStorage.removeItem('rr_pending_ocr_confirm');
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.needsConfirmation) openOcrConfirmation(parsed);
+      } catch { /* ignore */ }
+    };
+    consumePending();
+    window.addEventListener('rupeerise:ocr-confirm', consumePending);
+    return () => window.removeEventListener('rupeerise:ocr-confirm', consumePending);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const upiShotRef = useRef(null);
   const handleUpiScreenshot = async (e) => {
     const file = e.target.files?.[0];
@@ -170,8 +212,11 @@ export default function Expenses() {
       notify(`Expense recorded: ${data.message}`, 'success');
       fetchExpenses();
       window.dispatchEvent(new Event('rupeerise:expenses-changed'));
+    } else if (data.needsConfirmation) {
+      notify(data.message || 'Please confirm the payment details before saving.', 'warning');
+      openOcrConfirmation(data);
     } else if (data.duplicate) {
-      notify(data.message || 'This payment is already recorded.', 'info');
+      notify(data.message || 'Transaction already recorded.', 'info');
     } else {
       notify(data.message || 'Could not record this screenshot.', 'warning');
     }
@@ -1213,14 +1258,62 @@ export default function Expenses() {
       {/* ------------------------------------------------------------- */}
       <Modal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => { setModalOpen(false); setOcrConfirm(null); }}
         title={
           editingId
             ? form.expenseType === 'monthly' ? 'Edit Monthly Expense' : 'Edit Daily Expense'
-            : form.expenseType === 'monthly' ? 'Add Monthly Expense' : 'Add Daily Expense'
+            : ocrConfirm ? 'Confirm UPI Payment' : form.expenseType === 'monthly' ? 'Add Monthly Expense' : 'Add Daily Expense'
         }
       >
         <form onSubmit={handleSubmit}>
+          {ocrConfirm && !editingId && (
+            <div style={{
+              marginBottom: 14,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: ocrConfirm.possibleDuplicate ? 'rgba(245, 158, 11, 0.12)' : 'var(--primary-light)',
+              border: `1px solid ${ocrConfirm.possibleDuplicate ? 'rgba(245, 158, 11, 0.4)' : 'var(--border-color)'}`,
+              fontSize: '0.82rem',
+            }}>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                {ocrConfirm.possibleDuplicate ? 'Possible duplicate transaction' : 'Please confirm the payment amount'}
+              </div>
+              <div style={{ color: 'var(--text-muted)', marginBottom: 6 }}>
+                {ocrConfirm.message}
+              </div>
+              {Array.isArray(ocrConfirm.amountCandidates) && ocrConfirm.amountCandidates.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                  {ocrConfirm.amountCandidates.map((cand) => (
+                    <button
+                      key={cand}
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '4px 10px', minHeight: 0, fontSize: '0.78rem' }}
+                      onClick={() => setForm((f) => ({ ...f, amount: String(cand) }))}
+                    >
+                      Use ₹{cand}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {ocrConfirm.merchantSuggestion?.subcategories?.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Suggested subcategory:</span>
+                  {ocrConfirm.merchantSuggestion.subcategories.map((sub) => (
+                    <button
+                      key={sub}
+                      type="button"
+                      className={form.subcategory === sub ? 'btn btn-primary' : 'btn btn-secondary'}
+                      style={{ padding: '3px 10px', minHeight: 0, fontSize: '0.75rem' }}
+                      onClick={() => setForm((f) => ({ ...f, category: ocrConfirm.merchantSuggestion.suggestedCategory || f.category, subcategory: sub }))}
+                    >
+                      {sub}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {/* Side / Type Selection Toggle */}
           <div style={{ marginBottom: 18 }}>
             <label className="form-label" style={{ marginBottom: 6, display: 'block', fontSize: '0.8rem', fontWeight: 600 }}>

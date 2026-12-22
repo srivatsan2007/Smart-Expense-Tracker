@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { getAuthHeaders } from '../hooks/useAuth.js';
-import { Sparkles, AlertTriangle, CheckCircle2, Info, RefreshCw } from './Icons.jsx';
+import { Sparkles, AlertTriangle, CheckCircle2, Info, RefreshCw, X } from './Icons.jsx';
 
 const TONE_STYLE = {
   positive: { color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', Icon: CheckCircle2 },
@@ -13,6 +13,22 @@ export default function InsightsCard({ initialInsights = null }) {
   const [loading, setLoading] = useState(!hadInitial);
   const [insights, setInsights] = useState(hadInitial ? initialInsights : []);
   const [error, setError] = useState('');
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('rr_dismissed_insights') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const dismissInsight = (id) => {
+    setDismissed((prev) => {
+      const next = prev.includes(id) ? prev : [...prev, id];
+      try { localStorage.setItem('rr_dismissed_insights', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
 
   // When the Dashboard sends fresh insights, show them without another request
   useEffect(() => {
@@ -94,11 +110,11 @@ export default function InsightsCard({ initialInsights = null }) {
         <div className="skeleton" style={{ width: '100%', height: 60, borderRadius: 10 }} />
       ) : error ? (
         <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>{error}</p>
-      ) : insights.length === 0 ? (
-        <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>No insights yet.</p>
+      ) : insights.filter((i) => !dismissed.includes(i.id)).length === 0 ? (
+        <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>No active insights.</p>
       ) : (
         <div style={{ display: 'grid', gap: 10 }}>
-          {insights.map((item) => {
+          {insights.filter((i) => !dismissed.includes(i.id)).map((item) => {
             const style = TONE_STYLE[item.tone] || TONE_STYLE.info;
             const Icon = style.Icon;
             return (
@@ -129,7 +145,7 @@ export default function InsightsCard({ initialInsights = null }) {
                 >
                   <Icon size={15} />
                 </span>
-                <div style={{ minWidth: 0 }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-color)' }}>
                     {item.title}
                   </div>
@@ -137,6 +153,15 @@ export default function InsightsCard({ initialInsights = null }) {
                     {item.message}
                   </div>
                 </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => dismissInsight(item.id)}
+                  aria-label="Dismiss insight"
+                  style={{ padding: 4, minHeight: 0, flexShrink: 0, color: 'var(--text-muted)' }}
+                >
+                  <X size={14} />
+                </button>
               </div>
             );
           })}

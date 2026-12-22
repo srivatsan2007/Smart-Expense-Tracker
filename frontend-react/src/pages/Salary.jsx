@@ -365,6 +365,18 @@ export default function Salary() {
                           </div>
                           <div>
                             <span style={{ fontWeight: 600 }}>{s.month} {s.year}</span>
+                            {s.source === 'savings_withdrawal' && (
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                                <span className="badge badge-info" style={{ fontSize: '0.68rem', marginRight: 6 }}>Savings Withdrawal</span>
+                                {s.description || `From ${s.goalName || 'Savings Goal'}`}
+                                {s.date ? ` • ${s.date}` : ''}
+                              </div>
+                            )}
+                            {s.source !== 'savings_withdrawal' && s.date && (
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                                {s.date}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -429,7 +441,11 @@ export default function Salary() {
                       </div>
                       <div style={{ minWidth: 0 }}>
                         <div className="mobile-tx-title">{s.month} {s.year}</div>
-                        <div className="mobile-tx-sub">{s.paymentMethod || 'Bank Transfer'}</div>
+                        <div className="mobile-tx-sub">
+                          {s.source === 'savings_withdrawal'
+                            ? `${s.description || `Withdrawn from ${s.goalName || 'Savings Goal'}`}${s.date ? ` • ${s.date}` : ''}`
+                            : `${s.paymentMethod || 'Bank Transfer'}${s.date ? ` • ${s.date}` : ''}`}
+                        </div>
                       </div>
                     </div>
                     <div className="mobile-tx-amount" style={{ color: 'var(--success-color)' }}>

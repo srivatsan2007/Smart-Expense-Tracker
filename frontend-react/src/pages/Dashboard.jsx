@@ -8,6 +8,8 @@ import { notify } from '../components/Toast.jsx';
 import { getAuthHeaders } from '../hooks/useAuth.js';
 import PaymentMethodFields from '../components/PaymentMethodFields.jsx';
 import InsightsCard from '../components/InsightsCard.jsx';
+import DailySpendingLimitCard from '../components/DailySpendingLimitCard.jsx';
+import StudentFinanceWidget from '../components/StudentFinanceWidget.jsx';
 import { useUpiDetails, errorFromResponse } from '../utils/upi.js';
 import { formatINR, formatDate, CATEGORY_COLORS } from '../utils/formatters.js';
 import { readDataCache, writeDataCache } from '../utils/dataCache.js';
@@ -940,6 +942,8 @@ export default function Dashboard() {
             </div>
           </div>
 
+          <DailySpendingLimitCard />
+          <StudentFinanceWidget />
           <InsightsCard initialInsights={insightsData?.insights || null} />
         </section>
 

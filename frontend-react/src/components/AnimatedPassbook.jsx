@@ -308,9 +308,13 @@ export default function AnimatedPassbook({
 
                     {txRows.map((e, i) => {
                       const isWithdrawal = e.type === 'withdrawal';
+                      const deductedAmt = Math.abs(Number(e.deductedAmount || e.amount || 0));
                       const particulars = isWithdrawal
-                        ? `Withdrawal${e.note && e.note !== 'Savings withdrawal' ? ` - ${e.note}` : ''}`
+                        ? `Deducted ${rupees(deductedAmt)}${e.note && e.note !== 'Savings withdrawal' ? ` - ${e.note}` : ''}${e.addedToIncome ? ' (Added to Income)' : ''}`
                         : e.note;
+                      const detailTitle = isWithdrawal
+                        ? `${particulars}${e.balanceBefore != null ? ` | Before: ${rupees(e.balanceBefore)}` : ''}${e.transactionId ? ` | Txn ${e.transactionId}` : ''}`
+                        : particulars;
                       return (
                         <div
                           className={`pb-line pb-row${isWithdrawal ? ' pb-row-wd' : ''}`}
@@ -321,12 +325,14 @@ export default function AnimatedPassbook({
                           <span>{fmtDate(e.date)}</span>
                           <span
                             className="pb-particulars"
-                            title={isWithdrawal && e.transactionId ? `${particulars} (Txn ${e.transactionId})` : particulars}
+                            title={detailTitle}
                           >
                             {isWithdrawal && <span className="pb-wd-mark" aria-hidden="true">&darr;</span>}
-                            {particulars}
+                            <span>{particulars}</span>
                           </span>
-                          <span className={`pb-num${isWithdrawal ? ' pb-num-wd' : ''}`}>{money(e.amount)}</span>
+                          <span className={`pb-num${isWithdrawal ? ' pb-num-wd' : ''}`}>
+                            {isWithdrawal ? `-${money(deductedAmt)}` : money(e.amount)}
+                          </span>
                           <span className="pb-num">{money(e.balanceAfter)}</span>
                         </div>
                       );
