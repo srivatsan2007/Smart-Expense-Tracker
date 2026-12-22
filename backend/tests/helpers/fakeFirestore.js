@@ -41,12 +41,14 @@ function createFakeFirestore(seed = {}) {
     stats: { txAttempts: 0, txRetries: 0 },
     collection(c) {
       ensure(c);
-      const makeQuery = (filters) => ({
-        where(f, op, v) { if (op !== '==') throw new Error('only == supported'); return makeQuery([...filters, [f, v]]); },
+      const makeQuery = (filters, maxDocs = null) => ({
+        where(f, op, v) { if (op !== '==') throw new Error('only == supported'); return makeQuery([...filters, [f, v]], maxDocs); },
+        limit(n) { return makeQuery(filters, Number.isFinite(Number(n)) ? Number(n) : null); },
         async get() {
-          const docs = Object.keys(store[c])
+          let docs = Object.keys(store[c])
             .filter((id) => filters.every(([f, v]) => store[c][id][f] === v))
             .map((id) => snapOf(c, id));
+          if (maxDocs !== null && maxDocs >= 0) docs = docs.slice(0, maxDocs);
           return { docs, empty: docs.length === 0, size: docs.length };
         },
       });

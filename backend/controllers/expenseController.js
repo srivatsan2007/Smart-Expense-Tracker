@@ -3,6 +3,7 @@ const { rolloverUser } = require('../services/monthlyRollover');
 const { currentMonthKey, monthKeyOfDate } = require('../services/monthUtils');
 const upiSvc = require('../services/upi/upiService');
 const { parsePositiveAmount, sanitizeText } = require('../services/financialValidation');
+const { learnMerchantCategory, unlearnMerchantCategory } = require('../services/merchantMemoryService');
 
 // If a record is dated in a past month it belongs in that month's archive right away
 const archiveIfPastMonth = async (userId, dateValue) => {
@@ -58,7 +59,7 @@ const getExpenses = async (req, res) => {
 // @route   POST /api/expenses
 // @access  Private
 const createExpense = async (req, res) => {
-  const { amount, category, description, date, paymentMethod, receiptUrl, expenseType, isMonthly } = req.body;
+  const { amount, category, subcategory, description, date, paymentMethod, receiptUrl, expenseType, isMonthly } = req.body;
 
   const validAmount = parsePositiveAmount(amount);
   if (validAmount === null) {
@@ -76,6 +77,7 @@ const createExpense = async (req, res) => {
       user: req.user.id,
       amount: validAmount,
       category: cleanCategory,
+      ...(subcategory ? { subcategory: sanitizeText(subcategory, 60) } : {}),
       description: sanitizeText(description, 500),
       date: date || Date.now(),
       paymentMethod: sanitizeText(paymentMethod, 40) || 'UPI',
@@ -104,6 +106,17 @@ const createExpense = async (req, res) => {
 
     const docRef = await db.collection('expenses').add(expenseData);
     const archivedMonth = await archiveIfPastMonth(req.user.id, expenseData.date);
+    if (expenseData.description) {
+      try {
+        await learnMerchantCategory(db, req.user.id, {
+          merchant: expenseData.description,
+          category: expenseData.category,
+          subcategory: expenseData.subcategory || '',
+          date: expenseData.date,
+          upiId: req.body.upi?.upiId || '',
+        });
+      } catch { /* non-blocking */ }
+    }
     res.status(201).json({ _id: docRef.id, ...expenseData, ...(archivedMonth && { archivedMonth }) });
   } catch (error) {
     if (error instanceof upiSvc.UpiError) return sendUpiError(res, error);
@@ -116,7 +129,7 @@ const createExpense = async (req, res) => {
 // @route   PUT /api/expenses/:id
 // @access  Private
 const updateExpense = async (req, res) => {
-  const { amount, category, description, date, paymentMethod, receiptUrl, expenseType, isMonthly } = req.body;
+  const { amount, category, subcategory, description, date, paymentMethod, receiptUrl, expenseType, isMonthly } = req.body;
 
   try {
     const db = admin.firestore();
@@ -139,6 +152,7 @@ const updateExpense = async (req, res) => {
         updateData.amount = validAmount;
       }
       if (category !== undefined) updateData.category = sanitizeText(category, 60);
+      if (subcategory !== undefined) updateData.subcategory = sanitizeText(subcategory, 60);
       if (description !== undefined) updateData.description = sanitizeText(description, 500);
       if (date !== undefined) updateData.date = date;
       if (paymentMethod !== undefined) updateData.paymentMethod = paymentMethod;
@@ -182,7 +196,33 @@ const updateExpense = async (req, res) => {
       
       const archivedMonth = date !== undefined ? await archiveIfPastMonth(req.user.id, date) : null;
       const updatedDoc = await expenseRef.get();
-      res.json({ _id: updatedDoc.id, ...updatedDoc.data(), ...(archivedMonth && { archivedMonth }) });
+      const updatedData = updatedDoc.data();
+      // Keep merchant memory counts accurate when category/subcategory/description changes.
+      if (category !== undefined || subcategory !== undefined || description !== undefined) {
+        const changed = (existing.category !== updatedData.category)
+          || ((existing.subcategory || '') !== (updatedData.subcategory || ''))
+          || ((existing.description || '') !== (updatedData.description || ''));
+        if (changed) {
+          try {
+            if (existing.description) {
+              await unlearnMerchantCategory(db, req.user.id, {
+                merchant: existing.description,
+                category: existing.category,
+                subcategory: existing.subcategory || '',
+              });
+            }
+            if (updatedData.description) {
+              await learnMerchantCategory(db, req.user.id, {
+                merchant: updatedData.description,
+                category: updatedData.category,
+                subcategory: updatedData.subcategory || '',
+                date: updatedData.date,
+              });
+            }
+          } catch { /* non-blocking */ }
+        }
+      }
+      res.json({ _id: updatedDoc.id, ...updatedData, ...(archivedMonth && { archivedMonth }) });
     } else {
       res.status(404).json({ message: 'Expense not found' });
     }
@@ -206,8 +246,18 @@ const deleteExpense = async (req, res) => {
       if (doc.data().user !== req.user.id) {
         return res.status(401).json({ message: 'Not authorized to delete this expense' });
       }
-      const upiLinked = doc.data().upiTransactionId;
+      const prevData = doc.data();
+      const upiLinked = prevData.upiTransactionId;
       await expenseRef.delete();
+      if (prevData.description) {
+        try {
+          await unlearnMerchantCategory(db, req.user.id, {
+            merchant: prevData.description,
+            category: prevData.category,
+            subcategory: prevData.subcategory || '',
+          });
+        } catch { /* non-blocking */ }
+      }
       if (upiLinked) {
         // The payment proof is kept; it simply becomes an unlinked UPI record
         try { await upiSvc.detachLinked(db, req.user.id, 'expense', req.params.id); }

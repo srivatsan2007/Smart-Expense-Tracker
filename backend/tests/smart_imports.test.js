@@ -4,7 +4,9 @@ const assert = require('assert');
 const ExcelJS = require('exceljs');
 
 const { buildInsights } = require('../services/insightsService');
-const { parseUpiScreenshot } = require('../services/upiScreenshotParser');
+const { parseUpiScreenshot, reconcileOcrResults } = require('../services/upiScreenshotParser');
+const { recordImportedExpense } = require('../services/importRecorder');
+const { createFakeFirestore } = require('./helpers/fakeFirestore');
 const { parseStatementFile, parseCsvText, parsePdfText, parseDateValue, parseAmountValue } = require('../services/statementParser');
 
 let passed = 0;
@@ -148,6 +150,207 @@ Paid using Bank of India - 1234`;
     const p = parseUpiScreenshot('Paid to Shop\n12 Dec 2026, 3:18 PM\nUTR 987654321012', { fallbackDate: '2026-12-17' });
     assert.strictEqual(p.amount, null);
     assert.strictEqual(p.canAutoRecord, false);
+  });
+
+  test('exact Indian currency values are preserved without extra digits', () => {
+    const cases = [
+      ['₹1', 1],
+      ['₹5', 5],
+      ['₹10', 10],
+      ['₹10.00', 10],
+      ['₹20', 20],
+      ['₹210', 210],
+      ['₹1,250.50', 1250.5],
+      ['₹1,25,000.50', 125000.5],
+      ['Rs. 10', 10],
+      ['INR 10.00', 10],
+    ];
+    for (const [label, expected] of cases) {
+      const p = parseUpiScreenshot(`Payment Successful\nPaid to Metro\n${label}\nGoogle Pay\nUTR 418273650192`, { fallbackDate: '2026-12-17' });
+      assert.strictEqual(p.amount, expected, `${label} should parse as ${expected}, got ${p.amount}`);
+      assert.strictEqual(p.ambiguous, false, `${label} should not be ambiguous`);
+      assert.strictEqual(p.canAutoRecord, true);
+    }
+  });
+
+  test('misread ₹ glyph (210) with explicit ₹10 detail row records ₹10, not ₹210', () => {
+    const text = `Payment Successful
+210
+Paid to CUMTA
+Amount paid ₹10
+12 Dec 2026, 9:15 AM
+Transaction ID 4182 7365 0192
+Google Pay`;
+    const p = parseUpiScreenshot(text, { fallbackDate: '2026-12-17' });
+    assert.strictEqual(p.amount, 10);
+    assert.strictEqual(p.ambiguous, false);
+    assert.strictEqual(p.canAutoRecord, true);
+    assert.strictEqual(p.reference, '418273650192');
+  });
+
+  test('OCR symbol confidence flags low-confidence leading "2" in "210" as ambiguous instead of saving ₹210', () => {
+    const ocrLayout = {
+      width: 1080,
+      height: 2400,
+      lines: [
+        { text: 'Payment Successful', confidence: 95, bbox: { x0: 200, y0: 200, x1: 880, y1: 260 }, words: [] },
+        {
+          text: '210',
+          confidence: 82,
+          bbox: { x0: 420, y0: 360, x1: 660, y1: 480 },
+          words: [{
+            text: '210',
+            confidence: 82,
+            bbox: { x0: 420, y0: 360, x1: 660, y1: 480 },
+            symbols: [
+              { text: '2', confidence: 48 },
+              { text: '1', confidence: 96 },
+              { text: '0', confidence: 95 },
+            ],
+          }],
+        },
+        { text: 'Paid to CUMTA', confidence: 94, bbox: { x0: 300, y0: 540, x1: 780, y1: 590 }, words: [] },
+        { text: 'UTR 612345678901', confidence: 92, bbox: { x0: 200, y0: 800, x1: 880, y1: 850 }, words: [] },
+      ],
+    };
+    const p = parseUpiScreenshot('Payment Successful\n210\nPaid to CUMTA\nUTR 612345678901', {
+      fallbackDate: '2026-12-17',
+      ocrLayout,
+    });
+    assert.strictEqual(p.ambiguous, true);
+    assert.strictEqual(p.canAutoRecord, false);
+    assert.strictEqual(p.amount, 10);
+  });
+
+  test('unrelated numbers (rewards, cashback, mobile, UPI ID, bank digits, other transactions) are excluded', () => {
+    const phonePeText = `Transaction Successful
+Paid to Metro Rail
+₹10
+You earned ₹50 cashback
+Scratch card reward up to ₹200
+UPI ID: metro210@ybl
+Mobile: +91 98765 43210
+Debited from Bank XXXX 1234
+Available balance ₹12,450.75
+PhonePe Transaction ID
+T261217123456789012
+Recent transactions
+Paid to Store ₹450`;
+    const p = parseUpiScreenshot(phonePeText, { fallbackDate: '2026-12-17' });
+    assert.strictEqual(p.amount, 10);
+    assert.strictEqual(p.ambiguous, false);
+    assert.strictEqual(p.canAutoRecord, true);
+    assert.strictEqual(p.app, 'PhonePe');
+  });
+
+  test('Paytm and Bank UPI app formats preserve small and decimal amounts', () => {
+    const paytm = parseUpiScreenshot('Paid Successfully\nTo Local Bus\n₹20\nPaytm\nUPI Ref No: 501234567890\n12 Dec 2026, 8:05 AM', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(paytm.amount, 20);
+    assert.strictEqual(paytm.app, 'Paytm');
+    assert.strictEqual(paytm.canAutoRecord, true);
+
+    const bank = parseUpiScreenshot('Payment Successful\nAmount Paid: INR 1,250.50\nPaid to Electric Board\nRRN: 601234567890', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(bank.amount, 1250.5);
+    assert.strictEqual(bank.reference, '601234567890');
+    assert.strictEqual(bank.canAutoRecord, true);
+  });
+
+  test('hero prominent amount in OCR layout beats smaller unlabelled currency text', () => {
+    const ocrLayout = {
+      width: 1080,
+      height: 2400,
+      lines: [
+        { text: 'Paid to Station Counter', confidence: 95, bbox: { x0: 200, y0: 200, x1: 880, y1: 250 }, words: [] },
+        { text: '₹10', confidence: 94, bbox: { x0: 420, y0: 360, x1: 660, y1: 500 }, words: [] },
+        { text: 'Note: Ticket ₹210', confidence: 90, bbox: { x0: 200, y0: 1900, x1: 880, y1: 1940 }, words: [] },
+      ],
+    };
+    const p = parseUpiScreenshot('Paid to Station Counter\n₹10\nNote: Ticket ₹210', {
+      fallbackDate: '2026-12-17',
+      ocrLayout,
+    });
+    assert.strictEqual(p.amount, 10);
+    assert.strictEqual(p.ambiguous, false);
+    assert.strictEqual(p.canAutoRecord, true);
+  });
+
+  test('ambiguous screenshot with two competing amounts asks for confirmation instead of guessing', () => {
+    const p = parseUpiScreenshot('Payment Successful\nPaid to Vendor\n₹10\n₹210\nGoogle Pay', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(p.ambiguous, true);
+    assert.strictEqual(p.canAutoRecord, false);
+    assert.ok(/confirm/i.test(p.reason));
+  });
+
+  test('digits on separate lines are never merged together', () => {
+    const p = parseUpiScreenshot('Payment Successful\n2\n₹10\nPaid to Shop', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(p.amount, 10);
+    assert.strictEqual(p.canAutoRecord, true);
+  });
+
+  test('expected payment table values and convenience fee exclusion', () => {
+    const table = [
+      ['₹1', 1],
+      ['₹5', 5],
+      ['₹10', 10],
+      ['₹20', 20],
+      ['₹50', 50],
+      ['₹100', 100],
+      ['₹210', 210],
+      ['₹10.50', 10.5],
+      ['₹1,250.50', 1250.5],
+    ];
+    for (const [display, expected] of table) {
+      const p = parseUpiScreenshot(`Payment Successful\nAmount paid ${display}\nConvenience fee ₹2.50\nGST ₹0.45\nPaid to Transit`, { fallbackDate: '2026-12-17' });
+      assert.strictEqual(p.amount, expected, `${display} -> ${expected}`);
+      assert.strictEqual(p.canAutoRecord, true);
+    }
+  });
+
+  test('OCR pass reconciliation asks for confirmation when original and preprocessed passes disagree', () => {
+    const orig = parseUpiScreenshot('Payment Successful\nPaid to Vendor\n₹10', { fallbackDate: '2026-12-17' });
+    const retryDisagree = parseUpiScreenshot('Payment Successful\nPaid to Vendor\n₹210', { fallbackDate: '2026-12-17' });
+    const conflict = reconcileOcrResults(orig, retryDisagree);
+    assert.strictEqual(conflict.ambiguous, true);
+    assert.strictEqual(conflict.canAutoRecord, false);
+    assert.deepStrictEqual(conflict.amountCandidates, [10, 210]);
+
+    const retryAgree = parseUpiScreenshot('Payment Successful\nPaid to Vendor\n₹10.00', { fallbackDate: '2026-12-17' });
+    const agreed = reconcileOcrResults(orig, retryAgree);
+    assert.strictEqual(agreed.ambiguous, false);
+    assert.strictEqual(agreed.amount, 10);
+    assert.strictEqual(agreed.amountConfidence, 'high');
+    assert.strictEqual(agreed.canAutoRecord, true);
+  });
+
+  await asyncTest('fakeFirestore persists exact parsed amount and prevents duplicate UPI share imports', async () => {
+    const db = createFakeFirestore();
+    const parsed = parseUpiScreenshot('Payment Successful\nPaid to CUMTA\nAmount paid ₹10\n12 Dec 2026, 9:15 AM\nTransaction ID 418273650192\nGoogle Pay', { fallbackDate: '2026-12-17' });
+    assert.strictEqual(parsed.amount, 10);
+    assert.strictEqual(parsed.canAutoRecord, true);
+
+    const first = await recordImportedExpense(db, 'user-1', {
+      amount: parsed.amount,
+      category: parsed.category,
+      description: `Paid to ${parsed.merchant}`,
+      date: parsed.date,
+      paymentMethod: 'UPI',
+      importSource: 'upi_screenshot',
+      importRef: 'upi:ref418273650192',
+    });
+    assert.strictEqual(first.status, 'imported');
+    assert.strictEqual(first.expense.amount, 10);
+
+    const second = await recordImportedExpense(db, 'user-1', {
+      amount: parsed.amount,
+      category: parsed.category,
+      description: `Paid to ${parsed.merchant}`,
+      date: parsed.date,
+      paymentMethod: 'UPI',
+      importSource: 'upi_screenshot',
+      importRef: 'upi:ref418273650192',
+    });
+    assert.strictEqual(second.status, 'duplicate');
+    assert.strictEqual(second.expense.amount, 10);
   });
 
   console.log('=== Bank statement parser ===');

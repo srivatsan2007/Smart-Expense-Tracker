@@ -5,9 +5,16 @@ const fs = require('fs');
 const tesseract = require('tesseract.js');
 const Jimp = require('jimp');
 const {
-  parseUpiScreenshot, parseUpiDate, parseUpiTime, parseUpiReference, detectUpiApp,
+  parseUpiScreenshot, reconcileOcrResults, parseUpiDate, parseUpiTime, parseUpiReference, detectUpiApp,
 } = require('../services/upiScreenshotParser');
 const { recordImportedExpense } = require('../services/importRecorder');
+const {
+  normalizeTransactionRef,
+  buildImportRef,
+  checkDuplicateUpiTransaction,
+  buildDuplicateMessage,
+} = require('../services/duplicateTransactionService');
+const { suggestMerchantCategory } = require('../services/merchantMemoryService');
 
 const RECEIPTS_DIR = path.join(os.tmpdir(), 'rupeerise_ocr_uploads');
 
@@ -68,63 +75,73 @@ const MONTHS_MAP = {
 };
 
 function parseReceiptAmount(text) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const numPattern = /(?:₹|rs\.?|inr|\$)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const excludeLine = /\b(sub\s*-?\s*total|subtotal|tax|gst|cgst|sgst|igst|discount|savings?|save\s|qty|items?|change|tender|balance|bal\.?|available|limit|reward|cashback|cash\s*back|offer|promo|coupon|voucher|points|coins|bonus|mobile|phone|tel\.?|upi\s*id|vpa|a\/c|account|acct\.?|ifsc|utr|rrn|ref(?:erence)?|txn|transaction\s*id|order\s*id|invoice\s*no|bill\s*no)\b/i;
+  const strongTotal = /\b(grand\s*total|net\s*(?:amount|payable)|amount\s*payable|total\s*payable|bill\s*amount|total\s*amount|amount\s*paid|payment\s*amount|total\s*paid|you\s*paid|paid\s*amount)\b/i;
+  const generalTotal = /\btotal\b/i;
 
-  const extractNums = (line) => {
+  const stripReceiptNoise = (line) => line
+    .replace(/\b20\d{2}[\/\-.]\d{1,2}[\/\-.]\d{1,2}\b/g, ' ')
+    .replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?\s*m\.?)?\b/gi, ' ')
+    .replace(/\b[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\b/g, ' ')
+    .replace(/(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b/g, ' ')
+    .replace(/(?:[xX*•]{2,})\s*\d{2,6}\b/g, ' ');
+
+  const extractIndianNums = (line) => {
+    const clean = stripReceiptNoise(line);
     const out = [];
+    const currRe = /(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)|([\d,]+(?:\.\d{1,2})?)\s*(?:₹|rs\.?|inr)/gi;
     let m;
-    numPattern.lastIndex = 0;
-    while ((m = numPattern.exec(line)) !== null) {
-      const raw = m[1].replace(/,/g, '');
+    while ((m = currRe.exec(clean)) !== null) {
+      const raw = (m[1] || m[2]).replace(/,/g, '');
       const val = parseFloat(raw);
-      // Ignore 10-digit phone numbers / huge IDs / years if isolated
-      if (Number.isFinite(val) && val > 0 && val < 10000000 && !/^\d{10,}$/.test(raw)) {
-        out.push({ val, hasDecimal: raw.includes('.'), raw });
+      if (Number.isFinite(val) && val > 0 && val < 10000000) {
+        out.push({ val: Math.round(val * 100) / 100, hasCurrency: true, hasDecimal: raw.includes('.') });
+      }
+    }
+    if (out.length) return out;
+    const bareRe = /(?<![A-Za-z0-9.,:\/@*•+-])(\d[\d,]*(?:\.\d{1,2})?)(?![A-Za-z0-9:\/@])/g;
+    while ((m = bareRe.exec(clean)) !== null) {
+      const raw = m[1].replace(/,/g, '');
+      if (!raw.includes('.') && raw.length >= 7) continue;
+      if (/^20\d{2}$/.test(raw)) continue;
+      const val = parseFloat(raw);
+      if (Number.isFinite(val) && val > 0 && val < 10000000) {
+        out.push({ val: Math.round(val * 100) / 100, hasCurrency: false, hasDecimal: raw.includes('.') });
       }
     }
     return out;
   };
 
-  // Priority 1: Grand total / Net payable / Total amount lines (excluding subtotal/tax/discount/qty)
-  const strongTotal = /(grand\s*total|net\s*(?:amount|payable)|amount\s*payable|total\s*payable|bill\s*amount|total\s*amount|you\s*paid|paid\s*amount)/i;
-  const generalTotal = /\btotal\b/i;
-  const excludeTotal = /(sub\s*-?\s*total|subtotal|tax|gst|cgst|sgst|igst|discount|savings|qty|items?|change|tender)/i;
-
+  // Prefer the exact labeled total line (never blind Math.max across unrelated lines).
   const strongMatches = [];
   const generalMatches = [];
-
-  for (const line of lines) {
-    if (strongTotal.test(line)) {
-      const nums = extractNums(line);
-      if (nums.length) strongMatches.push(nums[nums.length - 1].val);
-    } else if (generalTotal.test(line) && !excludeTotal.test(line)) {
-      const nums = extractNums(line);
-      if (nums.length) generalMatches.push(nums[nums.length - 1].val);
-    }
-  }
-
-  if (strongMatches.length) return Math.max(...strongMatches);
-  if (generalMatches.length) return Math.max(...generalMatches);
-
-  // Priority 2: Currency-prefixed amounts (₹ / Rs / INR) anywhere in text
-  const currencyNums = [];
-  const currRe = /(?:₹|rs\.?|inr)\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;
-  let cm;
-  while ((cm = currRe.exec(text)) !== null) {
-    const val = parseFloat(cm[1].replace(/,/g, ''));
-    if (Number.isFinite(val) && val > 0 && val < 10000000) currencyNums.push(val);
-  }
-  if (currencyNums.length) return Math.max(...currencyNums);
-
-  // Priority 3: Largest decimal amount (e.g. 249.00)
+  const currencyMatches = [];
   const decimals = [];
+
   for (const line of lines) {
-    for (const n of extractNums(line)) {
-      if (n.hasDecimal) decimals.push(n.val);
+    if (excludeLine.test(line)) continue;
+    const nums = extractIndianNums(line);
+    if (!nums.length) continue;
+
+    if (strongTotal.test(line)) {
+      strongMatches.push(nums[nums.length - 1].val);
+    } else if (generalTotal.test(line)) {
+      generalMatches.push(nums[nums.length - 1].val);
+    } else {
+      for (const n of nums) {
+        if (n.hasCurrency) currencyMatches.push(n.val);
+        else if (n.hasDecimal) decimals.push(n.val);
+      }
     }
   }
-  if (decimals.length) return Math.max(...decimals);
+
+  if (strongMatches.length) return strongMatches[strongMatches.length - 1];
+  if (generalMatches.length) return generalMatches[generalMatches.length - 1];
+  if (currencyMatches.length === 1) return currencyMatches[0];
+  if (currencyMatches.length > 1) return currencyMatches[0];
+  if (decimals.length === 1) return decimals[0];
 
   return null;
 }
@@ -256,10 +273,55 @@ const scanReceipt = async (req, res) => {
   }
 };
 
-// Runs OCR on an image file and returns the plain text.
-async function readOcrText(imagePath) {
-  const { data: { text } } = await tesseract.recognize(imagePath, 'eng');
-  return String(text || '').trim();
+// Runs OCR on an image file and returns plain text plus line/word layout metadata
+// (bounding boxes, confidence, symbol confidence) for accurate amount detection.
+async function readOcrResult(imagePath) {
+  const { data } = await tesseract.recognize(imagePath, 'eng');
+  const text = String((data && data.text) || '').trim();
+  const rawLines = Array.isArray(data && data.lines) ? data.lines : [];
+  let maxY = 0;
+  let maxX = 0;
+  const lines = rawLines.map((line) => {
+    const bbox = line && line.bbox ? {
+      x0: Number(line.bbox.x0) || 0,
+      y0: Number(line.bbox.y0) || 0,
+      x1: Number(line.bbox.x1) || 0,
+      y1: Number(line.bbox.y1) || 0,
+    } : null;
+    if (bbox) {
+      if (bbox.y1 > maxY) maxY = bbox.y1;
+      if (bbox.x1 > maxX) maxX = bbox.x1;
+    }
+    const words = Array.isArray(line && line.words)
+      ? line.words.map((w) => ({
+          text: String((w && w.text) || ''),
+          confidence: Number.isFinite(Number(w && w.confidence)) ? Number(w.confidence) : null,
+          bbox: w && w.bbox ? {
+            x0: Number(w.bbox.x0) || 0,
+            y0: Number(w.bbox.y0) || 0,
+            x1: Number(w.bbox.x1) || 0,
+            y1: Number(w.bbox.y1) || 0,
+          } : null,
+          symbols: Array.isArray(w && w.symbols)
+            ? w.symbols.map((s) => ({
+                text: String((s && s.text) || ''),
+                confidence: Number.isFinite(Number(s && s.confidence)) ? Number(s.confidence) : 0,
+              }))
+            : [],
+        }))
+      : [];
+    return {
+      text: String((line && line.text) || '').trim(),
+      confidence: Number.isFinite(Number(line && line.confidence)) ? Number(line.confidence) : null,
+      bbox,
+      words,
+    };
+  }).filter((l) => l.text.length > 0);
+
+  return {
+    text,
+    ocrLayout: lines.length ? { lines, width: maxX, height: maxY } : null,
+  };
 }
 
 // Converts image types that OCR may not read (GIF, BMP, etc.) to a PNG copy.
@@ -303,31 +365,87 @@ function buildTransactionAtIso(dateStr, timeStr, now = new Date()) {
 
 // Saves a parsed UPI receipt and sends the reply. Used by image OCR and shared text.
 async function recordParsedUpi(req, res, parsed, cleanText, fallbackDate) {
+  const db = require('../db').admin.firestore();
+
+  // Suggest category/subcategory from Smart Merchant Memory without touching amount/date/ref/recipient.
+  let merchantSuggestion = null;
+  if (parsed.merchant) {
+    try {
+      merchantSuggestion = await suggestMerchantCategory(db, req.user.id, {
+        merchant: parsed.merchant,
+        receiptText: cleanText,
+      });
+    } catch {
+      merchantSuggestion = null;
+    }
+  }
+
   if (!parsed.canAutoRecord) {
     return res.status(200).json({
       success: true,
       recorded: false,
+      needsConfirmation: Boolean(parsed.ambiguous),
+      amountCandidates: Array.isArray(parsed.amountCandidates) ? parsed.amountCandidates : [],
       message: cleanText ? parsed.reason : 'Could not read any text from this screenshot.',
+      extracted: parsed,
+      merchantSuggestion,
+    });
+  }
+
+  const expenseDate = parsed.date || fallbackDate;
+  const normRef = normalizeTransactionRef(parsed.reference);
+
+  // Check for confirmed duplicates (by reference across active + archived + UPI tracker)
+  // or possible duplicates (when reference is missing, matching amount + merchant + date).
+  const dupCheck = await checkDuplicateUpiTransaction(db, req.user.id, {
+    reference: normRef,
+    amount: parsed.amount,
+    merchant: parsed.merchant,
+    date: expenseDate,
+  });
+
+  if (dupCheck.status === 'duplicate') {
+    return res.status(200).json({
+      success: true,
+      recorded: false,
+      duplicate: true,
+      possibleDuplicate: false,
+      matchType: dupCheck.matchType,
+      message: buildDuplicateMessage(dupCheck.existing, { possible: false }),
+      expense: dupCheck.existing,
       extracted: parsed,
     });
   }
 
-  // The UPI reference number makes a stable key, so the same payment is not saved twice
-  const crypto = require('crypto');
-  const keyPart = parsed.reference
-    ? `ref:${parsed.reference}`
-    : `${parsed.date}|${parsed.amount}|${(parsed.merchant || '').toLowerCase()}`;
-  const importRef = 'upi:' + crypto.createHash('sha256').update(keyPart).digest('hex').slice(0, 32);
+  if (dupCheck.status === 'possible_duplicate') {
+    return res.status(200).json({
+      success: true,
+      recorded: false,
+      duplicate: false,
+      possibleDuplicate: true,
+      needsConfirmation: true,
+      matchType: dupCheck.matchType,
+      message: buildDuplicateMessage(dupCheck.existing, { possible: true }),
+      existingExpense: dupCheck.existing,
+      extracted: parsed,
+    });
+  }
 
-  const db = require('../db').admin.firestore();
+  // The normalized UPI reference makes a stable atomic key so the same payment is not saved twice.
+  const importRef = buildImportRef(normRef, {
+    date: expenseDate,
+    amount: parsed.amount,
+    merchant: parsed.merchant,
+  });
+
   const description = parsed.merchant ? `Paid to ${parsed.merchant}` : 'UPI payment';
-  const expenseDate = parsed.date || fallbackDate;
   const result = await recordImportedExpense(db, req.user.id, {
     amount: parsed.amount,
     category: parsed.category,
     description,
     date: expenseDate,
     paymentMethod: 'UPI',
+    upiRef: normRef || undefined,
     importSource: 'upi_screenshot',
     importRef,
   });
@@ -337,7 +455,8 @@ async function recordParsedUpi(req, res, parsed, cleanText, fallbackDate) {
       success: true,
       recorded: false,
       duplicate: true,
-      message: 'This UPI payment is already recorded.',
+      possibleDuplicate: false,
+      message: buildDuplicateMessage(result.expense, { possible: false }),
       expense: result.expense,
       extracted: parsed,
     });
@@ -378,18 +497,29 @@ async function recordParsedUpi(req, res, parsed, cleanText, fallbackDate) {
     expense: result.expense,
     upiTransactionId,
     extracted: parsed,
+    merchantSuggestion,
   });
 }
 
-// Makes a 2x bigger, grey, higher-contrast copy for the second OCR try.
+// Makes a gentle, capped grayscale copy for the second OCR try (Render free-tier safe).
 async function makeBiggerImage(imagePath) {
   const ext = path.extname(imagePath);
   const bigPath = `${imagePath.slice(0, imagePath.length - ext.length)}-big.png`;
   const img = await Jimp.read(imagePath);
-  img.resize(img.bitmap.width * 2, img.bitmap.height * 2, Jimp.RESIZE_BICUBIC);
-  img.grayscale().contrast(0.25);
+  const { width, height } = img.bitmap;
+  const maxDim = Math.max(width, height);
+  // Upscale smaller screenshots up to 2x, capping the longest side at 2400px to avoid distorting glyphs or wasting RAM.
+  if (maxDim < 2400) {
+    const scale = Math.min(2, 2400 / maxDim);
+    img.resize(Math.round(width * scale), Math.round(height * scale), Jimp.RESIZE_BICUBIC);
+  }
+  img.grayscale().contrast(0.15);
   await img.writeAsync(bigPath);
   return bigPath;
+}
+
+function todayIst(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
 }
 
 // @desc    Read a UPI payment screenshot and record the expense automatically
@@ -408,23 +538,23 @@ const scanUpiScreenshot = async (req, res) => {
     }
     const converted = await toOcrPng(imagePath);
     if (converted) ocrPath = converted;
-    let cleanText = await readOcrText(ocrPath);
+    const firstOcr = await readOcrResult(ocrPath);
+    let cleanText = firstOcr.text;
 
-    const today = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const fallbackDate = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-    let parsed = parseUpiScreenshot(cleanText, { fallbackDate });
+    const fallbackDate = todayIst();
+    let parsed = parseUpiScreenshot(cleanText, { fallbackDate, ocrLayout: firstOcr.ocrLayout });
 
-    // Second try with a bigger image when the first try found no amount.
-    if (!parsed.amount) {
+    // Second try with gentle preprocessing when the first try had no clear amount or needs cross-checking.
+    if (!parsed.amount || parsed.ambiguous || parsed.amountConfidence === 'low') {
       let bigPath = null;
       try {
         bigPath = await makeBiggerImage(ocrPath);
-        const bigText = await readOcrText(bigPath);
-        const second = parseUpiScreenshot(bigText, { fallbackDate });
-        if (second.amount || (!cleanText && bigText)) {
-          parsed = second;
-          cleanText = bigText;
+        const secondOcr = await readOcrResult(bigPath);
+        const second = parseUpiScreenshot(secondOcr.text, { fallbackDate, ocrLayout: secondOcr.ocrLayout });
+        const reconciled = reconcileOcrResults(parsed, second);
+        if (reconciled) {
+          parsed = reconciled;
+          if (!cleanText && secondOcr.text) cleanText = secondOcr.text;
         }
       } catch (err) {
         console.error('UPI screenshot retry error:', err);
@@ -452,9 +582,7 @@ const scanUpiText = async (req, res) => {
     return res.status(400).json({ success: false, recorded: false, message: 'No receipt text was shared.' });
   }
   try {
-    const today = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const fallbackDate = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const fallbackDate = todayIst();
     const parsed = parseUpiScreenshot(cleanText, { fallbackDate });
     return await recordParsedUpi(req, res, parsed, cleanText, fallbackDate);
   } catch (error) {

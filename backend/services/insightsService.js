@@ -57,8 +57,9 @@ function buildInsights({ expenses = [], salaries = [], bills = [], budget = null
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const daysLeft = Math.max(daysInMonth - dayOfMonth, 0);
 
-  const current = expenses.filter((e) => inMonth(e.date, year, month));
-  const spent = sum(current, (e) => e.amount);
+  const isExpenseValid = (e) => e && !e.isTransfer && String(e.category || '').toLowerCase() !== 'transfer' && Number.isFinite(Number(e.amount));
+  const current = expenses.filter((e) => isExpenseValid(e) && inMonth(e.date, year, month));
+  const spent = Math.max(0, sum(current, (e) => e.amount));
   const income = sum(salaries, (s) => s.amount);
 
   // 1. Budget pace
@@ -226,6 +227,110 @@ function buildInsights({ expenses = [], salaries = [], bills = [], budget = null
     });
   }
 
+  // 7. Merchant spending insight (e.g. "You spent ₹620 across 12 CUMTA transactions this month.")
+  const byMerchant = {};
+  for (const e of current) {
+    if (Number(e.amount) <= 0) continue;
+    const rawName = String(e.merchant || e.description || '').replace(/^(paid\s+to|sent\s+to|transferred\s+to)\s+/i, '').trim();
+    if (!rawName || rawName.length < 2) continue;
+    const key = rawName.toLowerCase();
+    if (!byMerchant[key]) byMerchant[key] = { name: rawName, amount: 0, count: 0 };
+    byMerchant[key].amount = round2(byMerchant[key].amount + Number(e.amount));
+    byMerchant[key].count += 1;
+  }
+  const topMerchant = Object.values(byMerchant).sort((a, b) => b.count - a.count || b.amount - a.amount)[0];
+  if (topMerchant && topMerchant.count >= 2) {
+    insights.push({
+      id: 'merchant-spend',
+      type: 'merchant',
+      tone: 'info',
+      title: `Top merchant: ${topMerchant.name}`,
+      message: `You spent ${inr(topMerchant.amount)} across ${topMerchant.count} ${topMerchant.name} transactions this month.`,
+      amount: topMerchant.amount,
+      count: topMerchant.count,
+      merchant: topMerchant.name,
+    });
+  }
+
+  // 8. Potential savings estimate (shows explicit calculation)
+  const snackTotal = round2(
+    current
+      .filter((e) => /snack|tea|coffee|canteen|bakery/i.test(`${e.category || ''} ${e.description || ''}`) && Number(e.amount) > 0)
+      .reduce((s, e) => s + Number(e.amount), 0)
+  );
+  if (snackTotal >= 200) {
+    const dailyReduction = Math.max(10, Math.round((snackTotal / Math.max(1, dayOfMonth)) * 0.25 / 10) * 10);
+    const monthlySave = dailyReduction * 30;
+    insights.push({
+      id: 'potential-savings',
+      type: 'savings',
+      tone: 'positive',
+      title: 'Potential savings estimate',
+      message: `Reducing snack spending by ${inr(dailyReduction)} per day could save ${inr(monthlySave)} over 30 days (${inr(dailyReduction)} × 30 days).`,
+      amount: monthlySave,
+      isEstimate: true,
+    });
+  }
+
+  // 9. No-spend days (explicitly clarified as recorded expenses)
+  if (current.length > 0 && dayOfMonth >= 3) {
+    const spendDays = new Set(current.filter((e) => Number(e.amount) > 0).map((e) => {
+      const d = new Date(e.date);
+      if (Number.isNaN(d.getTime())) return '';
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }).filter(Boolean));
+    const noSpendDays = Math.max(0, dayOfMonth - spendDays.size);
+    insights.push({
+      id: 'no-spend-days',
+      type: 'no_spend_days',
+      tone: 'info',
+      title: `${noSpendDays} no-spend day${noSpendDays === 1 ? '' : 's'}`,
+      message: `You had ${noSpendDays} day${noSpendDays === 1 ? '' : 's'} with no recorded expenses so far this month. (Based on recorded expenses only.)`,
+      count: noSpendDays,
+    });
+  }
+
+  // 10. Unusual spending (large relative to user's own history; never labeled fraudulent)
+  if (current.length >= 4) {
+    const amounts = current.filter((e) => Number(e.amount) > 0).map((e) => Number(e.amount));
+    const avg = amounts.reduce((a, b) => a + b, 0) / amounts.length;
+    const largest = current.reduce((a, b) => (Number(b.amount) > Number(a.amount) ? b : a));
+    if (avg > 0 && Number(largest.amount) >= avg * 3 && Number(largest.amount) >= 500) {
+      insights.push({
+        id: 'unusual-spend',
+        type: 'unusual',
+        tone: 'warning',
+        title: 'Unusually large expense',
+        message: `${inr(largest.amount)} on ${largest.category || 'Others'} is much larger than your average recorded expense (${inr(avg)}) this month.`,
+        amount: round2(largest.amount),
+      });
+    }
+  }
+
+  // 11. Potential recurring spending (comparing against last month archive; asks user to confirm)
+  if (lastMonth && Array.isArray(lastMonth.expenses) && current.length) {
+    const prevPairs = new Set(lastMonth.expenses.map((e) => {
+      const m = String(e.merchant || e.description || '').toLowerCase().replace(/^(paid\s+to|sent\s+to)\s+/i, '').trim();
+      return m ? `${m}|${Math.round(Number(e.amount) || 0)}` : '';
+    }).filter(Boolean));
+    const repeat = current.find((e) => {
+      const m = String(e.merchant || e.description || '').toLowerCase().replace(/^(paid\s+to|sent\s+to)\s+/i, '').trim();
+      return m && Number(e.amount) >= 100 && prevPairs.has(`${m}|${Math.round(Number(e.amount) || 0)}`);
+    });
+    if (repeat) {
+      const label = String(repeat.merchant || repeat.description || repeat.category).replace(/^(paid\s+to|sent\s+to)\s+/i, '').trim();
+      insights.push({
+        id: 'recurring-check',
+        type: 'recurring',
+        tone: 'info',
+        title: 'Possible recurring payment',
+        message: `${label} (${inr(repeat.amount)}) appeared last month too. Confirm if this is a recurring subscription or bill.`,
+        amount: round2(repeat.amount),
+        needsConfirmation: true,
+      });
+    }
+  }
+
   if (!insights.length) {
     insights.push({
       id: 'welcome',
@@ -235,7 +340,7 @@ function buildInsights({ expenses = [], salaries = [], bills = [], budget = null
     });
   }
 
-  return { generatedAt: new Date().toISOString(), insights: insights.slice(0, 6) };
+  return { generatedAt: new Date().toISOString(), insights: insights.slice(0, 10) };
 }
 
 module.exports = { buildInsights, guessCategory, nextMonthKey, inr };

@@ -80,6 +80,8 @@ app.use('/api/shared', require('./routes/sharedRoutes'));
 app.use('/api/upi', require('./routes/upiRoutes'));
 app.use('/api/insights', require('./routes/insightsRoutes'));
 app.use('/api/statements', require('./routes/statementRoutes'));
+app.use('/api/merchant-memory', require('./routes/merchantMemoryRoutes'));
+app.use('/api/student-finance', require('./routes/studentFinanceRoutes'));
 
 // Serve frontend static files
 const distPath = path.join(__dirname, '../frontend-react/dist');

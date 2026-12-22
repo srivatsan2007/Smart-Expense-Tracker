@@ -1,5 +1,6 @@
 const { admin } = require('../db');
 const { parsePositiveAmount, sanitizeText } = require('../services/financialValidation');
+const { getDailySpendingLimitForUser } = require('../services/dailySpendingService');
 
 // @desc    Get budget for a specific month and year
 // @route   GET /api/budget
@@ -98,7 +99,22 @@ const setBudget = async (req, res) => {
   }
 };
 
+// @desc    Get daily spending limit for current month (Asia/Kolkata)
+// @route   GET /api/budget/daily-limit
+// @access  Private
+const getDailySpendingLimit = async (req, res) => {
+  try {
+    const db = admin.firestore();
+    const summary = await getDailySpendingLimitForUser(db, req.user.id);
+    res.json({ success: true, ...summary });
+  } catch (error) {
+    console.error('getDailySpendingLimit error:', error.message);
+    res.status(500).json({ success: false, message: 'Unable to calculate daily spending limit.' });
+  }
+};
+
 module.exports = {
   getBudget,
-  setBudget
+  setBudget,
+  getDailySpendingLimit,
 };
